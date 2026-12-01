@@ -146,27 +146,52 @@ async function createAdmin(email?: string) {
   console.log(`Admin created: ${address} (password in .env)`);
 }
 
-function mcpConfig() {
+function mcpConfig(args: string[] = []) {
   const env = readEnv();
+  const json = args.includes("--json");
   if (hosted(env)) {
     const url = `https://${env.OVERLEAF_DOMAIN}/mcp`;
+    if (json) {
+      return console.log(JSON.stringify({
+        mode: "hosted",
+        url,
+        auth: "oauth",
+        connector: { name: "Overleaf", url },
+        claudeCode: `claude mcp add --transport http overleaf ${url}`,
+        admin: {
+          note: "acts as the Overleaf admin; for automation only",
+          claudeCode: `claude mcp add --transport http overleaf-admin ${url} --header "Authorization: Bearer ${env.MCP_TOKEN}"`,
+          connectorUrl: `${url}/${env.MCP_TOKEN}`,
+          header: `Authorization: Bearer ${env.MCP_TOKEN}`,
+        },
+      }, null, 2));
+    }
     console.log(`
-MCP server (anyone with the token acts as the Overleaf admin; rotate with bun run mcp:token)
-
-  Claude Code:
-    claude mcp add --transport http overleaf ${url} --header "Authorization: Bearer ${env.MCP_TOKEN}"
+MCP server: ${url}
+Each person signs in with their own Overleaf account (OAuth). Nothing secret to hand out.
 
   Claude (claude.ai, Desktop, mobile) -> Settings -> Connectors -> Add custom connector:
     Name: Overleaf
-    URL:  ${url}/${env.MCP_TOKEN}
-    (the token is in the URL, so treat the URL as a password)
+    URL:  ${url}
+    then Connect, and sign in with your Overleaf email and password
 
-  Any other MCP client: streamable HTTP at ${url}, header Authorization: Bearer ${env.MCP_TOKEN}
+  Claude Code:
+    claude mcp add --transport http overleaf ${url}
+    then run /mcp in Claude Code and pick "Authenticate"
+
+  Any other MCP client with OAuth support: streamable HTTP at ${url}
+
+Admin / automation only (acts as the Overleaf admin; rotate with bun run mcp:token):
+    claude mcp add --transport http overleaf-admin ${url} --header "Authorization: Bearer ${env.MCP_TOKEN}"
+    or the URL ${url}/${env.MCP_TOKEN} (treat it as a password)
 `);
   } else {
     const desktop = {
       mcpServers: { overleaf: { command: Bun.which("bun") ?? "bun", args: [join(ROOT, "mcp-client/src/index.ts")], env: { OVERLEAF_HOME_DIR: join(ROOT, ".session"), OVERLEAF_BASE_URL: localUrl(env), OVERLEAF_EMAIL: env.OVERLEAF_EMAIL ?? "", OVERLEAF_PASSWORD: "<from .env>" } } },
     };
+    if (json) {
+      return console.log(JSON.stringify({ mode: "local", transport: "stdio", projectConfig: ".mcp.json", claudeDesktop: desktop, claudeCode: `claude mcp add overleaf --scope user -e OVERLEAF_HOME_DIR=${join(ROOT, ".session")} -- bun ${join(ROOT, "mcp-client/src/index.ts")}` }, null, 2));
+    }
     console.log(`
 MCP server (local, stdio)
 
@@ -257,7 +282,7 @@ async function reset(args: string[]) {
 async function rotateToken() {
   setEnv({ MCP_TOKEN: secret(32) });
   if (hosted()) await $`docker compose up -d mcp`;
-  console.log("New MCP token. Everyone needs the new value:");
+  console.log("New MCP token. Admin/automation clients need the new value; people signed in with OAuth are not affected.");
   mcpConfig();
 }
 

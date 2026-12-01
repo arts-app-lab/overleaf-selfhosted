@@ -50,6 +50,10 @@ export class OverleafClient {
    * password) and the request is retried once with the new cookie.
    */
   onAuthFailure: AuthRecovery | null = null;
+  /** What to tell the caller when the session can't be recovered. */
+  authHelp =
+    `Set OVERLEAF_EMAIL and OVERLEAF_PASSWORD so the server can sign in again by itself, ` +
+    `or call overleaf_set_session with a fresh session cookie.`;
   private recovering: Promise<boolean> | null = null;
 
   constructor(
@@ -73,9 +77,7 @@ export class OverleafClient {
       if (!this.isLoginRedirect(retried)) return retried;
     }
     throw new AuthError(
-      `Overleaf redirected to login for ${pathname}. The saved session expired. ` +
-        `Set OVERLEAF_EMAIL and OVERLEAF_PASSWORD so the server can sign in again by itself, ` +
-        `or call overleaf_set_session with a fresh session cookie.`,
+      `Overleaf redirected to login for ${pathname}. The saved session expired. ${this.authHelp}`,
     );
   }
 

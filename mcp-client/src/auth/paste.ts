@@ -48,8 +48,8 @@ export function parseCookieInput(raw: string): StoredCookie[] {
   return cookies;
 }
 
-export async function saveAndVerify(cookies: StoredCookie[]): Promise<void> {
-  const store = new SessionStore(SESSION_FILE);
+export async function saveAndVerify(cookies: StoredCookie[], file: string = SESSION_FILE): Promise<void> {
+  const store = new SessionStore(file);
   store.replaceAll(cookies);
 
   const response = await fetch(`${BASE_URL}/project`, {

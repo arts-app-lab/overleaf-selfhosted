@@ -10,17 +10,19 @@ This repo is self-hosted Overleaf Community Edition plus an MCP server for it. E
    - Local: `bun run setup`
    - Hosted: `bun run setup --domain <domain>` (optionally `--email <admin email>`)
    - If the image pull fails, setup falls back to a ~25 minute local build; say so before waiting on it.
-4. Verify: `bun run status`. Hosted: `curl -s -o /dev/null -w '%{http_code}' https://<domain>/login` is 200 and `https://<domain>/mcp` without a token is 401.
+4. Verify: `bun run status`. Hosted: `curl -s -o /dev/null -w '%{http_code}' https://<domain>/login` is 200, `https://<domain>/mcp` without a token is 401 with a `WWW-Authenticate: Bearer resource_metadata=...` header, and `curl -s https://<domain>/.well-known/oauth-authorization-server` returns JSON.
 5. Connect the MCP (next section) and confirm with one real call, e.g. the `overleaf_status` tool.
 6. Tell the user: the Overleaf URL, that the admin login is in `.env`, how to add people (`bun run user:add <email>` prints a set-password link; it also emails it once SMTP is set up), and the MCP connection details from `bun run mcp:config`.
 
 ## Add the MCP to Claude
 
-`bun run mcp:config` prints the exact values for this install. The forms:
+`bun run mcp:config` prints the exact values for this install; `bun run mcp:config --json` prints them as JSON (`url`, `claudeCode`, `connector`, `admin`). The forms:
 
-- **Claude Code, hosted:**
-  `claude mcp add --transport http overleaf https://<domain>/mcp --header "Authorization: Bearer <MCP_TOKEN>"`
-- **Claude (claude.ai, Desktop, mobile) as a custom connector, hosted:** Settings → Connectors → Add custom connector. Name `Overleaf`, URL `https://<domain>/mcp/<MCP_TOKEN>`. No OAuth fields. The token is in the URL, so give it only to people who should act as the Overleaf admin. The user has to do this click themselves in the Claude app; you can't add a claude.ai connector from the terminal.
+- **People, hosted (default): OAuth with their own Overleaf account.** Nothing secret to hand out.
+  - Claude Code: `claude mcp add --transport http overleaf https://<domain>/mcp`, then the user runs `/mcp`, selects `overleaf`, chooses Authenticate, and signs in with their Overleaf email and password in the browser page that opens.
+  - Claude (claude.ai, Desktop, mobile): Settings → Connectors → Add custom connector, name `Overleaf`, URL `https://<domain>/mcp`, no OAuth fields, then Connect and sign in. The user has to do this themselves in the Claude app; you can't add a claude.ai connector or type their password from the terminal.
+  - They need an Overleaf account first: `bun run user:add <email>` and send them the printed set-password link.
+- **Automation / admin, hosted:** `claude mcp add --transport http overleaf-admin https://<domain>/mcp --header "Authorization: Bearer <MCP_TOKEN>"` (or the URL `https://<domain>/mcp/<MCP_TOKEN>`). This acts as the Overleaf admin; use it for scripts and CI, not for people.
 - **Claude Code, local:** open Claude Code in this folder and approve `overleaf` from `.mcp.json`. For other folders, `bun run mcp:config` prints a `claude mcp add ... --scope user` line.
 - **Claude Desktop, local:** `bun run mcp:config` prints a `claude_desktop_config.json` block (stdio via bun).
 
@@ -35,7 +37,7 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 | Logs | `bun run logs [service]` |
 | Add a user | `bun run user:add <email>` |
 | Optional SMTP for invite / password emails | `bun run email:setup --host <h> --port <p> --user <u> --from "Name <addr>"`, then `bun run email:test <addr>`. The user types the password at the prompt, or pipe it with `--password-stdin`; never put it on the command line. README has provider presets. |
-| New MCP token (everyone must reconnect) | `bun run mcp:token` |
+| New admin MCP token (admin/automation clients must update; OAuth users unaffected) | `bun run mcp:token` |
 | Backup / restore | `bun run backup` / `bun run restore backups/<stamp> --yes` |
 | Missing LaTeX package (`File 'x.sty' not found`) | `bun run texlive <pkg>` now; add to `TEXLIVE_PACKAGES` in `.env` + `bun run up` to keep |
 | Wipe everything | `bun run reset --yes`, **only when the user explicitly asks** |
@@ -43,6 +45,6 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 ## Working on the code
 
 - `scripts/cli.ts`: every task. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
-- `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` = hosted (bearer header or `/mcp/<token>`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
-- `bun run test` runs unit tests and typecheck offline. CI (`.github/workflows/ci.yml`) also does a full hosted install and drives the MCP over HTTPS.
+- `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` + `hosted.ts` = hosted (OAuth per user, or the admin bearer header / `/mcp/<token>`), `oauth/` = the OAuth server, sign-in page and token store (`/data/oauth.json`, per-user cookie jars in `/data/users/<id>/`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
+- `bun run test` runs unit tests and typecheck offline, including `mcp-client/src/cli/oauth-check.ts` (full OAuth flow against a fake Overleaf). CI (`.github/workflows/ci.yml`) also does a full hosted install and drives the MCP over HTTPS.
 - Community Edition compiles are not sandboxed: anyone who can compile has root in the container. Don't open it to untrusted users.
