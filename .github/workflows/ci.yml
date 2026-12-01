@@ -95,6 +95,11 @@ jobs:
       - run: printf 'ZOTERO_API_BASE=http://host.docker.internal:8791\nZOTERO_STREAM_URL=off\n' >> .env
       - run: bun run setup --domain localhost
       - run: bun run test:e2e
+      - name: Browser extension against this install (real Overleaf editor + /mcp/zotero, mock Zotero)
+        run: |
+          bun install --cwd extension --frozen-lockfile
+          (cd extension && bunx playwright install --with-deps chromium)
+          bun run extension:test --real
       - name: Optional SMTP, checked through Mailpit
         run: |
           bun run email:setup --host mailpit --port 1025 --from "Overleaf <overleaf@example.com>"

@@ -1,4 +1,5 @@
-// bun run extension:test [--unit | --e2e] [--json]
+// bun run extension:test [--unit | --e2e | --real] [--json]
+// --real: the packed extension against a running hosted stack (CI e2e job).
 // typecheck + unit tests (bun test) + browser tests (Playwright, headless
 // Chromium): a real CodeMirror 6 editor with a mocked /mcp/zotero API, and the
 // packed Chrome extension loaded end to end.
@@ -6,7 +7,13 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { JSON_OUT, ROOT, done, fail } from "./lib";
 
-const only = process.argv.includes("--unit") ? "unit" : process.argv.includes("--e2e") ? "e2e" : "all";
+const only = process.argv.includes("--real")
+  ? "real"
+  : process.argv.includes("--unit")
+    ? "unit"
+    : process.argv.includes("--e2e")
+      ? "e2e"
+      : "all";
 
 interface Step {
   name: string;
@@ -18,11 +25,18 @@ const steps: Step[] = [];
 if (!existsSync(join(ROOT, "node_modules"))) {
   fail("extension dependencies are not installed", "bun install --cwd extension");
 }
-if (only !== "e2e") {
+if (only === "real") {
+  steps.push({
+    name: "real",
+    cmd: ["bun", "test", "--timeout", "180000", "./tests/real/real-overleaf.e2e.ts"],
+    next: "needs a running hosted stack with the mock Zotero wired in: add ZOTERO_API_BASE=http://host.docker.internal:8791 and ZOTERO_STREAM_URL=off to .env, run `bun run setup --domain localhost`, then retry; also `bun install` at the repo root and `cd extension && bunx playwright install chromium`",
+  });
+}
+if (only === "unit" || only === "all") {
   steps.push({ name: "typecheck", cmd: ["bunx", "tsc", "--noEmit"], next: "fix the TypeScript errors above, then rerun `bun run extension:test`" });
   steps.push({ name: "unit", cmd: ["bun", "test", "./tests/"], next: "fix the failing unit tests above (extension/tests/*.test.ts)" });
 }
-if (only !== "unit") {
+if (only === "e2e" || only === "all") {
   steps.push({
     name: "e2e",
     cmd: ["bun", "test", "--timeout", "30000", "./tests/e2e/editor.e2e.ts"],

@@ -14,7 +14,7 @@ import { PROJECT_ID, handle, library } from "./mock-api";
 let server: ReturnType<typeof Bun.serve>;
 let ctx: BrowserContext;
 let tmp: string;
-const apiCalls: { method: string; path: string; body: any; cookie: string }[] = [];
+const apiCalls: { method: string; path: string; body: any; cookie: string; origin: string | null; site: string | null }[] = [];
 
 beforeAll(async () => {
   const { dirs } = await build();
@@ -37,7 +37,7 @@ beforeAll(async () => {
       if (url.pathname.startsWith("/mcp/zotero/")) {
         const cookie = req.headers.get("cookie") ?? "";
         const body = req.method === "POST" ? await req.json() : null;
-        apiCalls.push({ method: req.method, path: url.pathname, body, cookie });
+        apiCalls.push({ method: req.method, path: url.pathname, body, cookie, origin: req.headers.get("origin"), site: req.headers.get("sec-fetch-site") });
         const out = handle(lib, true, {
           method: req.method,
           url,
@@ -118,4 +118,11 @@ test("packed Chrome extension: options page, registration, cite flow against the
   expect(cite.method).toBe("POST");
   expect(cite.body).toEqual({ projectId: PROJECT_ID, key: "knuth86" });
   expect(cite.cookie).toContain("overleaf_session2=test");
+  // Sent from the page's context (content script), not the extension's: the
+  // real API rejects a chrome-extension:// Origin with 403.
+  for (const c of apiCalls) {
+    expect(c.origin === null || c.origin === origin).toBe(true);
+    expect(c.site).toBe("same-origin");
+  }
+  expect(cite.origin).toBe(origin); // POSTs always carry Origin
 }, 60000);

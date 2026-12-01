@@ -36,6 +36,8 @@ export class ApiError extends Error {
 export function hintFor(status: number, serverError?: string): string {
   if (status === 401) return SIGNIN_HINT;
   if (status === 404) return LINK_HINT;
+  if (status === 403)
+    return "The Zotero API refused the request (403): it must come from the Overleaf page itself. Reload the project tab; if Overleaf is served under another URL, add it to ZOTERO_ALLOWED_ORIGINS in .env and run bun run up.";
   if (status === 0) return "Can't reach the Zotero API at /mcp/zotero. Is the hosted MCP container running?";
   return serverError ? `Zotero API error: ${serverError}` : `Zotero API error (HTTP ${status}).`;
 }

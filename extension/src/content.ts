@@ -4,13 +4,15 @@
 import { startContent } from "./content-core";
 import { hotkeysFor, loadSettings } from "./settings";
 
-declare const content: { fetch?: typeof fetch } | undefined;
-
 (async () => {
   const s = await loadSettings();
-  // Firefox: content.fetch runs in the page's context, so the request is
-  // same-origin and carries the Overleaf session cookie like a page request.
-  const pageFetch = typeof content !== "undefined" && content?.fetch ? content.fetch.bind(content) : fetch.bind(window);
+  // API calls go out from here, the content script on the Overleaf page. In
+  // Manifest V3 (Chrome and Firefox alike) a content script's fetch runs in the
+  // page's context: same Origin, the Overleaf session cookie, page CORS rules,
+  // which is what /mcp/zotero requires. Never move these calls to the
+  // background script: it sends the extension's Origin and gets a 403.
+  // (Firefox's content.fetch is MV2-only and not needed.)
+  const pageFetch = fetch.bind(window);
   // The MAIN-world page script (document_start) normally ran already; if the
   // browser couldn't register it there, inject it as a <script> tag instead.
   if (!document.documentElement.hasAttribute("data-overleaf-zotero-page")) {
