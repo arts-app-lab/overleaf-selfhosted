@@ -55,6 +55,7 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | Link a project to Zotero (key on stdin; `--group <id>`, `--collection <name>` optional) | `bun run zotero:link --project <name> --api-key-stdin` |
 | Zotero links, item counts, last sync / sync now / unlink | `bun run zotero:status` / `bun run zotero:sync` / `bun run zotero:unlink --project <name>` |
 | Tests (unit) / full hosted install check | `bun run test` / `bun run test:e2e` |
+| Browser extension: build / test / zips | `bun run extension:build` / `bun run extension:test` / `bun run extension:zip` |
 
 ## Email (optional)
 
@@ -138,6 +139,24 @@ From MCP clients the same commands are tools: `zotero_link`, `zotero_status`, `z
 - **Storage:** links and item caches live in the `mcp-session` volume (`/data/zotero`). API keys are encrypted with AES-256-GCM using a key derived from `ZOTERO_SECRET`, which setup generates. On older installs, rerun `bun run setup` to add it. `ZOTERO_SYNC=0` turns the background runner off.
 - **Size:** Overleaf indexes at most about 6 MB of `.bib` per project, and a text doc is capped at about 2 MB. For very large libraries, link a collection instead of the whole library.
 
+### Search Zotero while typing
+
+A browser extension (Chrome, Edge, Firefox) in `extension/`. In the Overleaf editor, put the cursor inside `\cite{}` (or `\citep`, `\citet`, `\parencite`, `\textcite`, `\autocite`, `\footcite`, `\nocite`, ...) and press **Ctrl+Space** (on macOS too; Cmd+Space is Spotlight). A popup searches your Zotero library by title, author, year or key; ↑/↓ and Enter insert the key at the cursor (commas are handled in `\cite{a,b,}`), and the entry is added to the project's `.bib`. A second shortcut, **Alt+Z** by default (change it in the extension's settings), also works outside a cite and inserts `\cite{key}`. Outside a cite, Ctrl+Space stays Overleaf's own autocomplete.
+
+It needs hosted mode (it calls the HTTP API below with your Overleaf login, from the Overleaf page itself) and a project linked to Zotero (above): ask Claude "link my Zotero to this project" or run `bun run zotero:link`. The popup tells you if the project isn't linked.
+
+Build it, or download `overleaf-zotero-chrome.zip` / `overleaf-zotero-firefox.zip` from the latest `extension-v*` [release](https://github.com/arts-app-lab/overleaf-selfhosted/releases):
+
+```bash
+bun run extension:build   # unpacked: extension/dist/chrome and extension/dist/firefox
+bun run extension:zip     # extension/dist/overleaf-zotero-{chrome,firefox}.zip
+```
+
+- **Chrome / Edge:** open `chrome://extensions` (`edge://extensions`), turn on Developer mode, click **Load unpacked**, pick `extension/dist/chrome` (or the unzipped Chrome zip).
+- **Firefox (128+):** open `about:debugging#/runtime/this-firefox`, **Load Temporary Add-on**, pick `extension/dist/firefox/manifest.json` or the Firefox zip. Temporary add-ons are removed when Firefox restarts until the extension is signed on AMO.
+
+The settings page opens after install (or click the toolbar icon). Enter your Overleaf URL, e.g. `https://overleaf.example.com`, click **Save and grant access**, allow the permission prompt, then reload your project tab. The extension asks for no site access at install, runs only on `/project/*` pages of the URL you enter, and talks only to that site.
+
 ### HTTP API (for the browser extension)
 
 The `mcp` container serves this under `/mcp/zotero/`, on the same origin as Overleaf. A request must carry the user's Overleaf session cookie (`credentials: "include"`) and the header `X-Requested-With: overleaf-zotero`. Its `Origin`, if sent, must be the Overleaf site (or listed in `ZOTERO_ALLOWED_ORIGINS`). The cookie is checked against Overleaf's `/user/personal_info` and project membership against `/project/<id>/entities`; both checks are cached for 60 s. No CORS headers are sent.
@@ -181,6 +200,7 @@ Community Edition runs LaTeX compiles without a sandbox. Anyone who can compile 
 - `scripts/backup.ts` + `docker/backup/`: backup, restore and the scheduled backup container (mongo tools + rclone).
 - `docker/Dockerfile`: TeX Live on the upstream image, package lists in `docker/texlive/{lean,full}.txt`, test documents in `docker/samples/`. `docker/Caddyfile`: HTTPS, `/mcp*` and `/.well-known/oauth-*` routing to the MCP server.
 - `mcp-client/`: the MCP server (fork of [overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp)), run from TypeScript source by bun.
+- `extension/`: the Zotero search browser extension (Manifest V3, TypeScript, bundled by `bun build`).
 - `server/`: optional submodule of overleaf/overleaf for reading server code; not used at runtime.
 
 ## License

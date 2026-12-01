@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overleaf Zotero search</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1b222c; --muted:#5f6b7a; --bg:#fff; --border:#d0d5dd; --accent:#138a36; --err:#c0392b; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e8ecf2; --muted:#9aa5b4; --bg:#1e2530; --border:#3a4554; --accent:#4cc27a; --err:#ff8a80; } }
+  body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); max-width: 640px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin-top: 0; }
+  label { display: block; font-weight: 600; margin: 18px 0 6px; }
+  textarea, input { box-sizing: border-box; width: 100%; padding: 8px; font: inherit; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; }
+  textarea { min-height: 72px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .help { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  button { margin-top: 18px; padding: 8px 16px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 6px; cursor: pointer; }
+  #status { margin-top: 12px; white-space: pre-line; }
+  #status.err { color: var(--err); }
+  kbd { font-family: ui-monospace, Menlo, monospace; border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; }
+</style>
+</head>
+<body>
+  <h1>Zotero search for Overleaf</h1>
+  <p class="lead">Press <kbd>Ctrl</kbd>+<kbd>Space</kbd> inside <code>\cite{}</code> in your self-hosted Overleaf to search your Zotero library.</p>
+
+  <label for="origins">Overleaf URL</label>
+  <textarea id="origins" placeholder="https://overleaf.example.com"></textarea>
+  <div class="help">One per line. The browser asks once for permission to run on this site; the extension runs only on its <code>/project/…</code> pages and talks only to that site.</div>
+
+  <label for="alt">Alternative shortcut</label>
+  <input id="alt" placeholder="Alt+Z">
+  <div class="help"><kbd>Ctrl</kbd>+<kbd>Space</kbd> always works inside a cite. This one also works outside a cite, where it inserts <code>\cite{key}</code>. Leave empty to turn it off.</div>
+
+  <button id="save" type="button">Save and grant access</button>
+  <div id="status" role="status"></div>
+  <script src="options.js"></script>
+</body>
+</html>
