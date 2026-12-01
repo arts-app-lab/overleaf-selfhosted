@@ -66,6 +66,7 @@ for (const s of steps) {
   results.push({ name: s.name, ok, ms: Math.round(performance.now() - t0), ...(ok ? {} : { output: text.slice(-6000) }) });
   if (!JSON_OUT) {
     const summary = text.split("\n").filter((l) => /^\s*\d+ (pass|fail)$/.test(l)).join(", ");
+    for (const l of text.split("\n")) if (ok && /^INFO /.test(l)) console.log(`  ${l}`);
     console.log(ok ? `  ✓ ${summary || "ok"}` : text);
   }
   if (!ok) fail(`extension ${s.name} failed`, s.next, { steps: results });
