@@ -105,9 +105,11 @@ check("COMPOSE_PROFILES keeps hosted and adds backup", profiles.split(",").inclu
 const ps = await $`docker compose ps --status running --services`.cwd(ROOT).nothrow().text();
 check("backup service running", ps.split("\n").includes("backup"), ps);
 
-out = await run(["backup:now"]);
-check("backup:now", out.exitCode === 0, out.stderr.toString() + out.stdout.toString());
+out = await run(["backup:now", "--json"]);
+const nowJson = (() => { try { return JSON.parse(out.stdout.toString()); } catch { return {}; } })();
+check("backup:now --json", out.exitCode === 0 && nowJson.ok === true && typeof nowJson.stamp === "string", out.stderr.toString() + out.stdout.toString());
 const latest = stampsIn(sched).pop() ?? "";
+check("backup:now --json names the newest backup", nowJson.stamp === latest, `${nowJson.stamp} vs ${latest}`);
 const files = latest ? readdirSync(join(sched, latest)) : [];
 check("scheduled archive written", ["mongo.archive.gz", "sharelatex-data.tgz", "env"].every((f) => files.includes(f)), `${latest}: ${files}`);
 const remoteFiles = latest && existsSync(join(sched, "_remote", latest)) ? readdirSync(join(sched, "_remote", latest)) : [];
@@ -116,8 +118,17 @@ check("remote copy has data but no env", remoteFiles.includes("mongo.archive.gz"
 await run(["backup:now"]);
 await run(["backup:now"]);
 check("retention keeps BACKUP_KEEP=2", stampsIn(sched).length === 2 && stampsIn(join(sched, "_remote")).length === 2, `${stampsIn(sched)} / ${stampsIn(join(sched, "_remote"))}`);
-out = await run(["backup:list"]);
-check("backup:list shows local and remote", (out.stdout.toString().match(new RegExp(stampsIn(sched).pop()!, "g")) ?? []).length >= 2, out.stdout.toString());
+out = await run(["backup:list", "--json"]);
+const listJson = (() => { try { return JSON.parse(out.stdout.toString()); } catch { return {}; } })();
+const newest = stampsIn(sched).pop();
+check(
+  "backup:list --json shows local and remote",
+  listJson.ok === true && listJson.local?.some((b: { stamp: string }) => b.stamp === newest) && listJson.remote?.includes(newest),
+  out.stdout.toString(),
+);
+out = await run(["restore", "latest", "--json"]);
+const refuse = (() => { try { return JSON.parse(out.stdout.toString()); } catch { return {}; } })();
+check("restore without --yes fails with a next step", out.exitCode !== 0 && refuse.ok === false && /--yes/.test(refuse.next ?? ""), out.stdout.toString());
 
 r = await bc.call("overleaf_delete_project", { projectId: keepId, confirm: true, permanent: true });
 check("backup: delete project", r.ok, r.text);

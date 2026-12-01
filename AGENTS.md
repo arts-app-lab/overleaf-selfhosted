@@ -43,6 +43,24 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 | Missing LaTeX package (`File 'x.sty' not found`) | `bun run texlive <pkg>` now; add to `TEXLIVE_PACKAGES` in `.env` + `bun run up` to keep |
 | Wipe everything | `bun run reset --yes`, **only when the user explicitly asks** |
 
+## Backups (agent path)
+
+All backup tasks are non-interactive and take `--json`: stdout is then one JSON object, `{"ok":true,...}` or `{"ok":false,"error":...,"next":"<command to run next>"}`, with exit code 1 on failure. Progress goes to stderr.
+
+```sh
+# 1. Turn on automatic backups (every 6h, keep 14). Add --remote <rclone remote>:<path> for offsite;
+#    configure the remote first (README "Backups"); the .env copy is never uploaded.
+bun run backup:schedule --every 6h --keep 14 --json
+# 2. Take one now and get its stamp
+bun run backup:now --json            # {"ok":true,"stamp":"2026-01-01T000000Z","restore":"bun run restore ... --yes"}
+# 3. See what exists, locally and on the remote
+bun run backup:list --json           # {"ok":true,"local":[{"stamp":...,"hasEnv":true}],"remote":[...]|null}
+# 4. Restore (replaces all projects and users: only when the user asks)
+bun run restore <stamp|latest> --yes --json
+# Stop the schedule (keeps existing backups)
+bun run backup:schedule --off --json
+```
+
 ## Working on the code
 
 - `scripts/cli.ts`: every task (backup/restore logic in `scripts/backup.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
