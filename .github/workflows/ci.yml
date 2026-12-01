@@ -18,6 +18,41 @@ jobs:
       - run: bun run test
       - run: bun mcp-client/scripts/verify-startup.mjs
 
+  extension:
+    name: Browser extension (unit, Chromium, zips)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # release on main
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: {bun-version: 1.4.4}
+      - run: bun install --cwd extension --frozen-lockfile
+      - run: cd extension && bunx playwright install --with-deps chromium chromium-headless-shell
+      - run: bun run extension:test
+      - run: bun run extension:zip
+      - name: Lint the Firefox build (addons-linter)
+        run: bunx web-ext@8.10.0 lint --source-dir extension/dist/firefox --no-config-discovery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overleaf-zotero-extension
+          path: extension/dist/overleaf-zotero-*.zip
+          if-no-files-found: error
+      - name: Release extension-v<version> (main only, once per version)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(jq -r .version extension/package.json)
+          if gh release view "extension-v$V" >/dev/null 2>&1; then
+            echo "extension-v$V already released; bump extension/package.json version to publish a new one"
+          else
+            gh release create "extension-v$V" extension/dist/overleaf-zotero-chrome.zip extension/dist/overleaf-zotero-firefox.zip \
+              --target "$GITHUB_SHA" --title "Browser extension v$V" \
+              --notes "Zotero search for self-hosted Overleaf. Chrome/Edge: unzip overleaf-zotero-chrome.zip and Load unpacked. Firefox: about:debugging > Load Temporary Add-on > overleaf-zotero-firefox.zip. See README (Search Zotero while typing)."
+          fi
+
   lint:
     name: Compose, Dockerfiles
     runs-on: ubuntu-latest

@@ -28,7 +28,10 @@
     "zotero:unlink": "bun scripts/cli.ts zotero:unlink",
     "test": "cd mcp-client && bun run test && bun run typecheck",
     "test:e2e": "bun scripts/e2e.ts",
-    "test:texlive": "bun scripts/texlive-samples.ts"
+    "test:texlive": "bun scripts/texlive-samples.ts",
+    "extension:build": "bun extension/scripts/build.ts",
+    "extension:test": "bun extension/scripts/test.ts",
+    "extension:zip": "bun extension/scripts/zip.ts"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

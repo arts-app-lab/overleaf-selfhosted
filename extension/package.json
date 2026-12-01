@@ -1,0 +1,23 @@
+{
+  "name": "overleaf-zotero-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser extension: search your Zotero library from \\cite{} in a self-hosted Overleaf editor.",
+  "license": "MIT",
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "test": "bun scripts/test.ts",
+    "zip": "bun scripts/zip.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "6.38.6",
+    "@types/bun": "^1.4.5",
+    "@types/chrome": "^0.3.9",
+    "cm-view-tiles": "npm:@codemirror/view@6.44.2",
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2"
+  }
+}

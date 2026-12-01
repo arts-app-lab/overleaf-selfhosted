@@ -87,11 +87,29 @@ echo 'TEXLIVE_PACKAGES=foo' >> .env && bun run up    # append to an existing TEX
 # many packages missing: bun run setup --texlive full
 ```
 
+## Zotero search browser extension
+
+Needs hosted mode and the Zotero API at `/mcp/zotero/*`. All tasks are non-interactive; add `--json` for a machine-readable result (`{ok, ...}`; on failure `{ok:false, error, next}`).
+
+```bash
+bun run extension:zip --json   # builds extension/dist/{chrome,firefox} and the two zips; prints their paths
+bun install --cwd extension && (cd extension && bunx playwright install chromium chromium-headless-shell)  # once, for tests
+bun run extension:test --json  # typecheck, unit, CodeMirror 6 browser test, packed-extension test
+```
+
+Installing it is the one step the user does by hand (browsers don't let a script install an extension). Tell them, with the real paths and their Overleaf URL filled in:
+
+1. Chrome/Edge: open `chrome://extensions` (or `edge://extensions`), turn on Developer mode, click Load unpacked, choose `<repo>/extension/dist/chrome`. Firefox: open `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, choose `<repo>/extension/dist/firefox/manifest.json` (gone after a Firefox restart).
+2. On the settings page that opens, enter `https://<domain>`, click Save and grant access, allow the prompt.
+3. Reload the Overleaf project tab, put the cursor inside `\cite{}` and press Ctrl+Space.
+
+If the popup says the project isn't linked, link it (the `zotero:link` task or the MCP tool) and retry. Code: `extension/src` (`cite-context.ts` pure parsing, `page.ts` CodeMirror side, `content-core.ts` popup and API), tests in `extension/tests`.
+
 ## Working on the code
 
 - `scripts/cli.ts`: every task (backup/restore logic in `scripts/backup.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
 - `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` + `hosted.ts` = hosted (OAuth per user, or the admin bearer header / `/mcp/<token>`), `oauth/` = the OAuth server, sign-in page and token store (`/data/oauth.json`, per-user cookie jars in `/data/users/<id>/`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
 - `mcp-client/src/zotero/`: Zotero sync (API client, bib rendering, store, stream/poll runner in `service.ts`, extension API in `http-api.ts`, `mock-server.ts` for tests/CI). Tools in `src/tools/zotero.ts`, tasks in `scripts/zotero.ts`.
 - TeX Live package lists: `docker/texlive/lean.txt` (default image) and `full.txt`. tlmgr does not pull a single package's LaTeX dependencies, so list them too. `bun run test:texlive <image> --json` compiles `docker/samples/*.tex` in an image; the Image workflow runs it on every PR touching `docker/` (amd64-only, so build there, not on arm64 Macs).
-- `bun run test` runs unit tests and typecheck offline, including `mcp-client/src/cli/oauth-check.ts` (full OAuth flow against a fake Overleaf). CI (`.github/workflows/ci.yml`) also does a full hosted install and drives the MCP over HTTPS.
+- `bun run test` runs unit tests and typecheck offline (`bun run extension:test` for `extension/`), including `mcp-client/src/cli/oauth-check.ts` (full OAuth flow against a fake Overleaf). CI (`.github/workflows/ci.yml`) also does a full hosted install and drives the MCP over HTTPS.
 - Community Edition compiles are not sandboxed: anyone who can compile has root in the container. Don't open it to untrusted users.
