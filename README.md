@@ -20,7 +20,7 @@ claude mcp add --transport http overleaf https://overleaf.example.com/mcp --head
 
 To add it to **Claude (claude.ai, Desktop, mobile)** as a connector: Settings → Connectors → Add custom connector, URL `https://overleaf.example.com/mcp/<token>`. `bun run mcp:config` prints both forms again any time.
 
-Add people with `bun run user:add someone@example.com`; it prints a link where they set their password (no mail server needed).
+Add people with `bun run user:add someone@example.com`; it prints a link where they set their password (no mail server needed). To have Overleaf email invites and password links instead, see [Email](#email-optional).
 
 **Using an AI agent to set this up?** Open Claude Code (or another agent) in the repo and say "set this up". [AGENTS.md](AGENTS.md) has its instructions.
 
@@ -42,6 +42,8 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | Containers and MCP connection details | `bun run status` |
 | Logs (all, or one service: `bun run logs sharelatex`) | `bun run logs` |
 | Add a user, get their set-password link | `bun run user:add a@b.com` |
+| Send invite / password emails over SMTP (optional) | `bun run email:setup --host h --from "Overleaf <o@x>"` |
+| Send a test email | `bun run email:test you@example.com` |
 | MCP config to hand out / new token | `bun run mcp:config` / `bun run mcp:token` |
 | Backup to `backups/<stamp>/` | `bun run backup` |
 | Restore | `bun run restore backups/<stamp> --yes` |
@@ -49,13 +51,33 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | Install a TeX package now | `bun run texlive <pkg>` |
 | Tests (unit) / full hosted install check | `bun run test` / `bun run test:e2e` |
 
+## Email (optional)
+
+Without a mail server everything still works: `user:add` prints the set-password link and project invites show up in the recipient's project list. To have Overleaf send activation, password-reset and project-invite emails:
+
+```bash
+bun run email:setup --host smtp.example.com --port 587 --user <smtp user> --from "Overleaf <overleaf@example.com>"
+bun run email:test you@example.com
+```
+
+It prompts for the password without echoing it (or pipe it in with `--password-stdin`), writes the `OVERLEAF_EMAIL_*` variables to `.env`, and recreates the `sharelatex` container. `email:test` sends from inside the container with Overleaf's own mailer and settings. After that, `user:add` tells you the activation email went out and still prints the link as a fallback. Other flags: `--secure` (implicit TLS; automatic on port 465), `--no-verify-tls`, `--ignore-tls`, `--reply-to`, `--name`, `--logger`, `--test <addr>`. `--require-confirmation` makes new accounts confirm their address (off by default). `bun run email:setup --off` removes it all.
+
+Common providers (any SMTP relay works; the `--from` domain must be verified with the provider):
+
+| Provider | `--host` | `--port` | `--user` | Password |
+| --- | --- | --- | --- | --- |
+| Gmail / Google Workspace | `smtp.gmail.com` | 587 | your address | an [app password](https://myaccount.google.com/apppasswords) (needs 2-step verification) |
+| AWS SES | `email-smtp.<region>.amazonaws.com` | 587 | SES SMTP username | SES SMTP password (not your AWS secret key) |
+| Resend | `smtp.resend.com` | 465 | `resend` | an API key |
+| Postmark | `smtp.postmarkapp.com` | 587 | server API token | the same server API token |
+
 ## How fast is setup
 
 The Overleaf + TeX Live image is prebuilt by CI (`.github/workflows/image.yml`) and pulled, so setup time is your download speed; restarts take seconds. If the pull fails, setup builds the image locally, which takes about 25 minutes (TeX Live installs ~3,600 small packages). If you duplicate the repo under another owner, run the Image workflow once and set `OVERLEAF_IMAGE_NAME=ghcr.io/<you>/<repo>` in `.env`.
 
 ## What is in `.env`
 
-Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only), `MCP_TOKEN`, and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG`, `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally).
+Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only), `MCP_TOKEN`, and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG`, `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally).
 
 ## The MCP server
 
@@ -81,7 +103,7 @@ Community Edition runs LaTeX compiles without a sandbox. Anyone who can compile 
 
 ## Layout
 
-- `package.json` / `scripts/cli.ts`: every `bun run` task. `scripts/e2e.ts`: the hosted install check CI runs.
+- `package.json` / `scripts/cli.ts`: every `bun run` task. `scripts/email.ts`: `email:setup` / `email:test`. `scripts/e2e.ts`, `scripts/e2e-email.ts`: the hosted install and SMTP checks CI runs (`docker/mailpit.ci.yml` is CI's mail catcher).
 - `docker-compose.yml`: Overleaf (6.3.0 + TeX Live), Mongo replica set, Redis; plus `mcp` and `caddy` under the `hosted` profile. Data lives in named volumes.
 - `docker/Dockerfile`: TeX Live collections on the upstream image. `docker/Caddyfile`: HTTPS and `/mcp` routing.
 - `mcp-client/`: the MCP server (fork of [overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp)), run from TypeScript source by bun.

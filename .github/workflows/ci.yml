@@ -27,6 +27,7 @@ jobs:
         run: |
           OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci docker compose config -q
           OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci COMPOSE_PROFILES=hosted docker compose config -q
+          OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci docker compose -f docker-compose.yml -f docker/mailpit.ci.yml config -q
       - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: docker/Dockerfile
@@ -47,8 +48,13 @@ jobs:
       - run: bun install --frozen-lockfile
       # Upstream image (minimal TeX Live) so CI doesn't wait on the TeX Live build;
       # the test document only needs article.
-      - run: echo "OVERLEAF_IMAGE_NAME=sharelatex/sharelatex" > .env
+      # Mailpit (docker/mailpit.ci.yml) catches mail for the SMTP check below.
+      - run: printf 'OVERLEAF_IMAGE_NAME=sharelatex/sharelatex\nCOMPOSE_FILE=docker-compose.yml:docker/mailpit.ci.yml\n' > .env
       - run: bun run setup --domain localhost
       - run: bun run test:e2e
+      - name: Optional SMTP, checked through Mailpit
+        run: |
+          bun run email:setup --host mailpit --port 1025 --from "Overleaf <overleaf@example.com>"
+          bun scripts/e2e-email.ts
       - if: failure()
         run: docker compose logs --tail=150
