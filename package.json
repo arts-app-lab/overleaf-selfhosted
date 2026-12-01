@@ -17,6 +17,8 @@
     "mcp": "bun mcp-client/src/index.ts",
     "mcp:config": "bun scripts/cli.ts mcp:config",
     "mcp:token": "bun scripts/cli.ts mcp:token",
+    "email:setup": "bun scripts/cli.ts email:setup",
+    "email:test": "bun scripts/cli.ts email:test",
     "test": "cd mcp-client && bun run test && bun run typecheck",
     "test:e2e": "bun scripts/e2e.ts"
   },

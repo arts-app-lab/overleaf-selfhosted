@@ -1,0 +1,7 @@
+# CI only: a mail catcher on the compose network so the e2e job can check that
+# Overleaf really sends email. Enabled with COMPOSE_FILE=docker-compose.yml:docker/mailpit.ci.yml.
+services:
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - "127.0.0.1:8025:8025"

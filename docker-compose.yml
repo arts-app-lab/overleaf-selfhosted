@@ -33,7 +33,21 @@ services:
       REDIS_HOST: redis
       ENABLED_LINKED_FILE_TYPES: project_file,project_output_file
       ENABLE_CONVERSIONS: "true"
-      EMAIL_CONFIRMATION_DISABLED: "true"
+      EMAIL_CONFIRMATION_DISABLED: ${EMAIL_CONFIRMATION_DISABLED:-true}
+      # Optional outgoing email, written by `bun run email:setup`. No value here on
+      # purpose: unset in .env means unset in the container, so email stays off
+      # (Overleaf treats even an empty OVERLEAF_EMAIL_FROM_ADDRESS as "configured").
+      OVERLEAF_EMAIL_FROM_ADDRESS:
+      OVERLEAF_EMAIL_REPLY_TO:
+      OVERLEAF_EMAIL_SMTP_HOST:
+      OVERLEAF_EMAIL_SMTP_PORT:
+      OVERLEAF_EMAIL_SMTP_SECURE:
+      OVERLEAF_EMAIL_SMTP_USER:
+      OVERLEAF_EMAIL_SMTP_PASS:
+      OVERLEAF_EMAIL_SMTP_TLS_REJECT_UNAUTH:
+      OVERLEAF_EMAIL_SMTP_IGNORE_TLS:
+      OVERLEAF_EMAIL_SMTP_NAME:
+      OVERLEAF_EMAIL_SMTP_LOGGER:
       # Compiles are not sandboxed in Community Edition: anyone who can compile
       # has root-equivalent access inside this container. Keep users trusted.
     healthcheck:

@@ -3,6 +3,7 @@ import { $ } from "bun";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { emailConfigured, emailSetup, emailTest } from "./email.ts";
 
 const ROOT = join(import.meta.dir, "..");
 process.chdir(ROOT);
@@ -209,6 +210,7 @@ async function setup(args: string[]) {
   if (hosted()) await $`docker compose up -d mcp caddy`;
   console.log(`\nOverleaf: ${hosted() ? `https://${readEnv().OVERLEAF_DOMAIN}` : localUrl()}  (admin login in .env)`);
   mcpConfig();
+  if (!emailConfigured()) console.log("Optional: send invite and password emails over SMTP with bun run email:setup (see README).");
 }
 
 async function userAdd(args: string[]) {
@@ -218,7 +220,9 @@ async function userAdd(args: string[]) {
   const res = await jar.post(`${base}/admin/register`, { email }, token);
   if (!res.ok) die(`Could not create ${email} (HTTP ${res.status}): ${await res.text()}`);
   const body = (await res.json()) as { setNewPasswordUrl?: string };
-  console.log(`Created ${email}. Send them this link to set a password:\n  ${body.setNewPasswordUrl ?? "(no link returned)"}`);
+  const link = body.setNewPasswordUrl ?? "(no link returned)";
+  if (emailConfigured()) console.log(`Created ${email}. Overleaf emailed them an activation link; if it doesn't arrive, send this one:\n  ${link}`);
+  else console.log(`Created ${email}. Send them this link to set a password:\n  ${link}`);
 }
 
 async function backup() {
@@ -273,6 +277,8 @@ const tasks: Record<string, (args: string[]) => Promise<unknown> | unknown> = {
   texlive: (a) => (a.length ? $`docker compose exec sharelatex tlmgr install ${a}` : die("usage: bun run texlive <package>...")),
   "mcp:config": mcpConfig,
   "mcp:token": rotateToken,
+  "email:setup": emailSetup,
+  "email:test": emailTest,
 };
 
 const [name, ...rest] = process.argv.slice(2);

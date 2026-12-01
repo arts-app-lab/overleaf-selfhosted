@@ -12,7 +12,7 @@ This repo is self-hosted Overleaf Community Edition plus an MCP server for it. E
    - If the image pull fails, setup falls back to a ~25 minute local build; say so before waiting on it.
 4. Verify: `bun run status`. Hosted: `curl -s -o /dev/null -w '%{http_code}' https://<domain>/login` is 200 and `https://<domain>/mcp` without a token is 401.
 5. Connect the MCP (next section) and confirm with one real call, e.g. the `overleaf_status` tool.
-6. Tell the user: the Overleaf URL, that the admin login is in `.env`, how to add people (`bun run user:add <email>` prints a set-password link), and the MCP connection details from `bun run mcp:config`.
+6. Tell the user: the Overleaf URL, that the admin login is in `.env`, how to add people (`bun run user:add <email>` prints a set-password link; it also emails it once SMTP is set up), and the MCP connection details from `bun run mcp:config`.
 
 ## Add the MCP to Claude
 
@@ -34,6 +34,7 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 | Stop | `bun run down` |
 | Logs | `bun run logs [service]` |
 | Add a user | `bun run user:add <email>` |
+| Optional SMTP for invite / password emails | `bun run email:setup --host <h> --port <p> --user <u> --from "Name <addr>"`, then `bun run email:test <addr>`. The user types the password at the prompt, or pipe it with `--password-stdin`; never put it on the command line. README has provider presets. |
 | New MCP token (everyone must reconnect) | `bun run mcp:token` |
 | Backup / restore | `bun run backup` / `bun run restore backups/<stamp> --yes` |
 | Missing LaTeX package (`File 'x.sty' not found`) | `bun run texlive <pkg>` now; add to `TEXLIVE_PACKAGES` in `.env` + `bun run up` to keep |
@@ -41,7 +42,7 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 
 ## Working on the code
 
-- `scripts/cli.ts`: every task. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`).
+- `scripts/cli.ts`: every task. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
 - `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` = hosted (bearer header or `/mcp/<token>`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
 - `bun run test` runs unit tests and typecheck offline. CI (`.github/workflows/ci.yml`) also does a full hosted install and drives the MCP over HTTPS.
 - Community Edition compiles are not sandboxed: anyone who can compile has root in the container. Don't open it to untrusted users.
