@@ -261,7 +261,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     },
     async ({ cookie }) =>
       guard(async () => {
-        await saveAndVerify(parseCookieInput(cookie));
+        await saveAndVerify(parseCookieInput(cookie), ctx.session.filePath);
         await ctx.session.load();
         ctx.markSessionLoaded();
 

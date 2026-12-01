@@ -1,8 +1,11 @@
 # HTTPS in front of Overleaf and the MCP server. Caddy gets a Let's Encrypt
 # certificate for OVERLEAF_DOMAIN automatically (DNS must point here, 80/443 open).
+# The MCP server owns /mcp (including its OAuth endpoints under /mcp/oauth/) and the
+# OAuth discovery documents at /.well-known/oauth-*; everything else is Overleaf.
 {$OVERLEAF_DOMAIN} {
 	encode gzip
-	handle /mcp* {
+	@mcp path /mcp /mcp/* /.well-known/oauth-* /.well-known/openid-configuration
+	handle @mcp {
 		reverse_proxy mcp:8765 {
 			flush_interval -1
 		}

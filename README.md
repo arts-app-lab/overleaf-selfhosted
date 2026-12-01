@@ -12,13 +12,14 @@ On a Linux server with Docker, DNS for your domain pointing at it, and ports 80/
 bun run setup --domain overleaf.example.com
 ```
 
-That starts Overleaf, Mongo and Redis, Caddy with an automatic Let's Encrypt certificate, and the MCP server at `https://overleaf.example.com/mcp`. It creates the admin account and prints the MCP URL, the token, and the line each person pastes into Claude Code:
+That starts Overleaf, Mongo and Redis, Caddy with an automatic Let's Encrypt certificate, and the MCP server at `https://overleaf.example.com/mcp`. It creates the admin account and prints the MCP connection details.
 
-```bash
-claude mcp add --transport http overleaf https://overleaf.example.com/mcp --header "Authorization: Bearer <token>"
-```
+Everyone connects with the URL alone and signs in with **their own Overleaf account** (OAuth), so the MCP acts as them and sees only their projects:
 
-To add it to **Claude (claude.ai, Desktop, mobile)** as a connector: Settings → Connectors → Add custom connector, URL `https://overleaf.example.com/mcp/<token>`. `bun run mcp:config` prints both forms again any time.
+- **Claude (claude.ai, Desktop, mobile):** Settings → Connectors → Add custom connector, URL `https://overleaf.example.com/mcp`, then Connect and sign in with your Overleaf email and password.
+- **Claude Code:** `claude mcp add --transport http overleaf https://overleaf.example.com/mcp`, then `/mcp` → Authenticate.
+
+`bun run mcp:config` prints these again (`--json` for scripts), plus the admin token form for automation.
 
 Add people with `bun run user:add someone@example.com`; it prints a link where they set their password (no mail server needed). To have Overleaf email invites and password links instead, see [Email](#email-optional).
 
@@ -44,7 +45,7 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | Add a user, get their set-password link | `bun run user:add a@b.com` |
 | Send invite / password emails over SMTP (optional) | `bun run email:setup --host h --from "Overleaf <o@x>"` |
 | Send a test email | `bun run email:test you@example.com` |
-| MCP config to hand out / new token | `bun run mcp:config` / `bun run mcp:token` |
+| MCP config to hand out (`--json` for scripts) / new admin token | `bun run mcp:config` / `bun run mcp:token` |
 | Backup to `backups/<stamp>/` | `bun run backup` |
 | Restore | `bun run restore backups/<stamp> --yes` |
 | Wipe all projects and users | `bun run reset --yes` |
@@ -83,7 +84,9 @@ Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRE
 
 Tools: status, list/select/create/rename/delete/download projects, invite collaborators, list/read/grep/write/edit/delete files, read images, history, diff, restore, compile and compile log, reference check, word count. Details in [mcp-client/README.md](mcp-client/README.md).
 
-It signs in as the admin with the password from `.env` and renews its own session. Hosted, every token holder acts as that one account and shares its "selected project". Locally it runs over stdio; hosted it runs as the `mcp` container (`mcp-client/src/http.ts`) behind Caddy, and every request needs `Authorization: Bearer $MCP_TOKEN`.
+Locally it runs over stdio, signs in as the admin with the password from `.env` and renews its own session.
+
+Hosted it runs as the `mcp` container (`mcp-client/src/http.ts`, `hosted.ts`) behind Caddy and is an OAuth 2.1 authorization server per the MCP spec (`mcp-client/src/oauth/`): discovery at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`, dynamic client registration, authorization code + PKCE, refresh tokens, all endpoints under `/mcp/oauth/` so they don't collide with Overleaf's `/login` and `/register`. The sign-in page checks the email and password by logging in to Overleaf and keeps only that Overleaf session (cookie jar) in the `mcp-session` volume, never the password. Each MCP session gets its own context and project selection. Tokens survive restarts; if Overleaf signs the user out, their tokens are dropped and the client asks them to sign in again. The shared `MCP_TOKEN` (`Authorization: Bearer`, or `/mcp/<token>`) still works and acts as the admin, for automation and CI.
 
 ## TeX Live
 
@@ -99,13 +102,13 @@ A compile that fails with `File 'something.sty' not found` is this, not a bug in
 
 Community Edition runs LaTeX compiles without a sandbox. Anyone who can compile a project has full access inside the `sharelatex` container, including the data volume and the network. Locally every port binds to 127.0.0.1. Hosted mode puts Caddy (HTTPS) in front, but Overleaf accounts are still the only gate, so host it for people you trust and read upstream's note on [Sandboxed Compiles](https://docs.overleaf.com/on-premises/configuration/overleaf-toolkit/server-pro-only-configuration/sandboxed-compiles) before you consider it.
 
-`.env` holds the admin password and `MCP_TOKEN`; anyone with the token acts as the admin through the MCP server. Rotate it with `bun run mcp:token`. `.session/session.json` holds a live session cookie. Both are gitignored and written with owner-only permissions.
+`.env` holds the admin password and `MCP_TOKEN`; anyone with the token acts as the admin through the MCP server, so give people the OAuth URL instead and keep the token for automation. Rotate it with `bun run mcp:token` (OAuth users are unaffected). The `mcp-session` volume holds each OAuth user's live Overleaf session and hashed tokens. `.session/session.json` holds a live session cookie. Both are gitignored and written with owner-only permissions.
 
 ## Layout
 
 - `package.json` / `scripts/cli.ts`: every `bun run` task. `scripts/email.ts`: `email:setup` / `email:test`. `scripts/e2e.ts`, `scripts/e2e-email.ts`: the hosted install and SMTP checks CI runs (`docker/mailpit.ci.yml` is CI's mail catcher).
 - `docker-compose.yml`: Overleaf (6.3.0 + TeX Live), Mongo replica set, Redis; plus `mcp` and `caddy` under the `hosted` profile. Data lives in named volumes.
-- `docker/Dockerfile`: TeX Live collections on the upstream image. `docker/Caddyfile`: HTTPS and `/mcp` routing.
+- `docker/Dockerfile`: TeX Live collections on the upstream image. `docker/Caddyfile`: HTTPS, `/mcp*` and `/.well-known/oauth-*` routing to the MCP server.
 - `mcp-client/`: the MCP server (fork of [overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp)), run from TypeScript source by bun.
 - `server/`: optional submodule of overleaf/overleaf for reading server code; not used at runtime.
 

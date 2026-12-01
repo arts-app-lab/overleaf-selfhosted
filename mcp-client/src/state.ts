@@ -9,11 +9,13 @@ export class ProjectState {
   private active: ActiveProject | null = null;
   private loaded = false;
 
+  constructor(private readonly file: string = STATE_FILE) {}
+
   async load(): Promise<void> {
     if (this.loaded) return;
     this.loaded = true;
     try {
-      const text = await fsp.readFile(STATE_FILE, "utf8");
+      const text = await fsp.readFile(this.file, "utf8");
       const parsed = JSON.parse(text) as { active?: ActiveProject };
       this.active = parsed.active ?? null;
     } catch {
@@ -23,15 +25,15 @@ export class ProjectState {
 
   async set(project: { id: string; name: string }): Promise<void> {
     this.active = { id: project.id, name: project.name, selectedAt: new Date().toISOString() };
-    await fsp.mkdir(HOME_DIR, { recursive: true, mode: 0o700 });
-    await fsp.writeFile(STATE_FILE, JSON.stringify({ active: this.active }, null, 2), {
+    await fsp.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
+    await fsp.writeFile(this.file, JSON.stringify({ active: this.active }, null, 2), {
       mode: 0o600,
     });
   }
 
   async clear(): Promise<void> {
     this.active = null;
-    await fsp.rm(STATE_FILE, { force: true });
+    await fsp.rm(this.file, { force: true });
   }
 
   get current(): ActiveProject | null {

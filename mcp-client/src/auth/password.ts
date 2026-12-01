@@ -2,8 +2,8 @@ import { BASE_URL, SESSION_FILE, USER_AGENT } from "../config.js";
 import { SessionStore } from "./session.js";
 
 /** Log in to a self-hosted Overleaf with email and password and save the session. */
-export async function loginWithPassword(email: string, password: string): Promise<void> {
-  const store = new SessionStore(SESSION_FILE);
+export async function loginWithPassword(email: string, password: string, file: string = SESSION_FILE): Promise<void> {
+  const store = new SessionStore(file);
   const headers = { "user-agent": USER_AGENT };
 
   const page = await fetch(`${BASE_URL}/login`, { headers, redirect: "manual" });
