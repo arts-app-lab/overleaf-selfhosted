@@ -56,6 +56,8 @@ jobs:
       # the test document only needs article.
       # Mailpit (docker/mailpit.ci.yml) catches mail for the SMTP check below.
       - run: printf 'OVERLEAF_IMAGE_NAME=sharelatex/sharelatex\nCOMPOSE_FILE=docker-compose.yml:docker/mailpit.ci.yml\n' > .env
+      # Zotero sync is tested against a mock API that e2e.ts serves on the runner (never api.zotero.org).
+      - run: printf 'ZOTERO_API_BASE=http://host.docker.internal:8791\nZOTERO_STREAM_URL=off\n' >> .env
       - run: bun run setup --domain localhost
       - run: bun run test:e2e
       - name: Optional SMTP, checked through Mailpit

@@ -41,6 +41,7 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 | Backup / restore | `bun run backup` / `bun run restore <stamp or path or latest> --yes` |
 | Automatic backups (in Docker, no cron), optional offsite via rclone | `bun run backup:schedule [--every 6h] [--keep 14] [--remote name:path]`; `bun run backup:now`; `bun run backup:list` |
 | Missing LaTeX package (`File 'x.sty' not found`) | `bun run texlive <pkg>` now; add to `TEXLIVE_PACKAGES` in `.env` + `bun run up` to keep |
+| Zotero links: list / sync now / unlink | `bun run zotero:status --json` / `bun run zotero:sync --json` / `bun run zotero:unlink --project <name> --json` |
 | Wipe everything | `bun run reset --yes`, **only when the user explicitly asks** |
 
 ## Backups (agent path)
@@ -61,9 +62,22 @@ bun run restore <stamp|latest> --yes --json
 bun run backup:schedule --off --json
 ```
 
+## Link Zotero (so `\cite{` autocompletes the user's library)
+
+1. Ask the user to create a key at https://www.zotero.org/settings/keys/new ("Allow library access", read-only is enough; for a group library also allow that group). Let them paste it into the terminal themselves, not into chat, if possible.
+2. Make sure the account that links can edit the project: with the CLI or the MCP token that is the admin (`OVERLEAF_EMAIL`); over OAuth it is the signed-in user. It must own the project or be invited as "Can edit" (Overleaf → Share). `overleaf_list_projects` shows what it can see.
+3. Link (all flags, no prompts; `--json` for machine output; a failure prints what to do next):
+   ```sh
+   printf '%s' "$ZOTERO_KEY" | bun run zotero:link --project "<project name or id>" --api-key-stdin --json
+   # options: --group <numeric id>  --collection "<name or key>"  --file zotero.bib  --format bibtex|biblatex
+   ```
+4. Check: `bun run zotero:status --json` shows `items` > 0 and no `lastError`. Tell the user to add `\bibliography{zotero}` (or `\addbibresource{zotero.bib}`) and that `zotero.bib` is overwritten on every Zotero change.
+5. From MCP: `zotero_link`, `zotero_status`, `zotero_sync_now`, `zotero_search`, `zotero_cite` (returns `\cite{key}`; insert it with `overleaf_edit_file`), `zotero_unlink`. The extension HTTP API is documented in README "Zotero".
+
 ## Working on the code
 
 - `scripts/cli.ts`: every task (backup/restore logic in `scripts/backup.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
 - `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` + `hosted.ts` = hosted (OAuth per user, or the admin bearer header / `/mcp/<token>`), `oauth/` = the OAuth server, sign-in page and token store (`/data/oauth.json`, per-user cookie jars in `/data/users/<id>/`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
+- `mcp-client/src/zotero/`: Zotero sync (API client, bib rendering, store, stream/poll runner in `service.ts`, extension API in `http-api.ts`, `mock-server.ts` for tests/CI). Tools in `src/tools/zotero.ts`, tasks in `scripts/zotero.ts`.
 - `bun run test` runs unit tests and typecheck offline, including `mcp-client/src/cli/oauth-check.ts` (full OAuth flow against a fake Overleaf). CI (`.github/workflows/ci.yml`) also does a full hosted install and drives the MCP over HTTPS.
 - Community Edition compiles are not sandboxed: anyone who can compile has root in the container. Don't open it to untrusted users.

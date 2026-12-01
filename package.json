@@ -22,6 +22,10 @@
     "mcp:token": "bun scripts/cli.ts mcp:token",
     "email:setup": "bun scripts/cli.ts email:setup",
     "email:test": "bun scripts/cli.ts email:test",
+    "zotero:link": "bun scripts/cli.ts zotero:link",
+    "zotero:status": "bun scripts/cli.ts zotero:status",
+    "zotero:sync": "bun scripts/cli.ts zotero:sync",
+    "zotero:unlink": "bun scripts/cli.ts zotero:unlink",
     "test": "cd mcp-client && bun run test && bun run typecheck",
     "test:e2e": "bun scripts/e2e.ts"
   },
