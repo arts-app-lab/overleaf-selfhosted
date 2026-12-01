@@ -40,6 +40,7 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 | Optional SMTP for invite / password emails | `bun run email:setup --host <h> --port <p> --user <u> --from "Name <addr>"`, then `bun run email:test <addr>`. The user types the password at the prompt, or pipe it with `--password-stdin`; never put it on the command line. README has provider presets. |
 | New admin MCP token (admin/automation clients must update; OAuth users unaffected) | `bun run mcp:token` |
 | Backup / restore | `bun run backup` / `bun run restore <stamp or path or latest> --yes` |
+| Upgrade Overleaf | see "Upgrade Overleaf" below |
 | Automatic backups (in Docker, no cron), optional offsite via rclone | `bun run backup:schedule [--every 6h] [--keep 14] [--remote name:path]`; `bun run backup:now`; `bun run backup:list` |
 | Missing LaTeX package (`File 'x.sty' not found`) | `bun run texlive x.sty --json` (resolves and installs the package now); add the printed package to `TEXLIVE_PACKAGES` in `.env` + `bun run up` to keep; many missing → `bun run setup --texlive full` |
 | Switch TeX Live image | `bun run setup --texlive full` or `--texlive lean` |
@@ -63,6 +64,19 @@ bun run restore <stamp|latest> --yes --json
 # Stop the schedule (keeps existing backups)
 bun run backup:schedule --off --json
 ```
+
+## Upgrade Overleaf
+
+Non-interactive; `--json` prints one result object on stdout (`ok`, `current`, `target`, `image`, `prebuilt`, `releaseNotes`, `backup`, `restore`, `error`, `next`), progress on stderr.
+
+```bash
+bun run --silent upgrade --dry-run --json   # 1. plan: show the user current -> target, releaseNotes, and prebuilt (false = local build, slow)
+bun run --silent upgrade --json             # 2. after they agree: backup, switch, verify, auto-rollback
+```
+
+- `upToDate: true` with `next: "bun run upgrade --to X.Y.Z"` means a new major is out: show the release notes and ask before running `next`.
+- `ok: false`: run or report `next` exactly (e.g. Mongo too old, Overleaf not running). If `rolledBack: true`, the old version is running again; `restore` restores the pre-upgrade backup if data looks wrong, **only when the user agrees** (it replaces all data).
+- Never hand-edit versions in compose or the Dockerfile, and don't bump Mongo/Redis unless asked.
 
 ## Link Zotero (so `\cite{` autocompletes the user's library)
 
@@ -107,7 +121,7 @@ If the popup says the project isn't linked, link it (the `zotero:link` task or t
 
 ## Working on the code
 
-- `scripts/cli.ts`: every task (backup/restore logic in `scripts/backup.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
+- `scripts/cli.ts`: every task (`bun run upgrade` in `scripts/upgrade.ts`: the Overleaf version default is only `ARG OVERLEAF_VERSION` in `docker/Dockerfile`, installs carry `OVERLEAF_VERSION` in `.env`; backup/restore logic in `scripts/backup.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
 - `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` + `hosted.ts` = hosted (OAuth per user, or the admin bearer header / `/mcp/<token>`), `oauth/` = the OAuth server, sign-in page and token store (`/data/oauth.json`, per-user cookie jars in `/data/users/<id>/`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
 - `mcp-client/src/zotero/`: Zotero sync (API client, bib rendering, store, stream/poll runner in `service.ts`, extension API in `http-api.ts`, `mock-server.ts` for tests/CI). Tools in `src/tools/zotero.ts`, tasks in `scripts/zotero.ts`.
 - TeX Live package lists: `docker/texlive/lean.txt` (default image) and `full.txt`. tlmgr does not pull a single package's LaTeX dependencies, so list them too. `bun run test:texlive <image> --json` compiles `docker/samples/*.tex` in an image; the Image workflow runs it on every PR touching `docker/` (amd64-only, so build there, not on arm64 Macs).

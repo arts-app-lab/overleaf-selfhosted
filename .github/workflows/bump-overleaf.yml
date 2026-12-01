@@ -1,0 +1,38 @@
+name: Bump Overleaf
+
+# Weekly: if Docker Hub has a newer sharelatex/sharelatex release in the same
+# major as docker/Dockerfile's ARG OVERLEAF_VERSION, open a PR that bumps it.
+# Merging rebuilds the ghcr image (image.yml). Existing installs don't change until
+# someone runs `bun run upgrade`. New majors are only reported, never auto-bumped.
+# Needs "Allow GitHub Actions to create and approve pull requests" in repo settings.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: {bun-version: 1.4.4}
+      - name: Newest release in the current major
+        id: bump
+        run: echo "version=$(bun scripts/upgrade.ts bump-default)" >> "$GITHUB_OUTPUT"
+      - if: steps.bump.outputs.version != ''
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: bump-overleaf
+          commit-message: "Bump Overleaf to ${{ steps.bump.outputs.version }}"
+          title: "Bump Overleaf to ${{ steps.bump.outputs.version }}"
+          body: |
+            Newer upstream release: `sharelatex/sharelatex:${{ steps.bump.outputs.version }}`.
+            Release notes: https://docs.overleaf.com/on-premises/release-notes
+
+            This changes the default for new installs and the prebuilt ghcr image. Existing
+            installs move with `bun run upgrade` (backup, verify, rollback on failure).

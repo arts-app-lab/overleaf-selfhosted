@@ -2,8 +2,10 @@ name: Image
 
 # Builds the Overleaf + TeX Live images once so setup can pull them instead of
 # installing TeX Live packages on every machine. Two variants (docker/texlive/*.txt):
-#   lean  -> :6.3.0, :6.3.0-lean, :latest   (default)
-#   full  -> :6.3.0-full, :latest-full
+#   lean  -> :<version>, :<version>-lean, :latest   (default)
+#   full  -> :<version>-full, :latest-full
+# <version> is ARG OVERLEAF_VERSION in docker/Dockerfile (or the manual `version`
+# input; one-off versions don't move the latest tags).
 # Each is built, docker/samples/*.tex are compiled inside it, then it is pushed.
 # Pull requests build and test lean only. Only main pushes; a manual run on another
 # branch builds and tests both variants without pushing.
@@ -15,6 +17,10 @@ on:
     branches: [main]
     paths: [docker/**, scripts/texlive-samples.ts, .github/workflows/image.yml]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Overleaf release to build (default: ARG OVERLEAF_VERSION in docker/Dockerfile)"
+        required: false
 
 permissions:
   contents: read
@@ -37,16 +43,24 @@ jobs:
         if: matrix.variant == 'full'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: docker/setup-buildx-action@v3
-      - name: Image name and tags
+      - name: Image name, version and tags
         id: name
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
+          default=$(sed -n 's/^ARG OVERLEAF_VERSION=//p' docker/Dockerfile)
+          v=${INPUT_VERSION:-$default}
+          [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad version: $v"; exit 1; }
           ref="ghcr.io/${GITHUB_REPOSITORY,,}"
           if [ "${{ matrix.variant }}" = lean ]; then
-            tags="$ref:6.3.0,$ref:6.3.0-lean,$ref:latest"
+            tags="$ref:$v,$ref:$v-lean"
+            [ "$v" = "$default" ] && tags="$tags,$ref:latest"
           else
-            tags="$ref:6.3.0-full,$ref:latest-full"
+            tags="$ref:$v-full"
+            [ "$v" = "$default" ] && tags="$tags,$ref:latest-full"
           fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - name: Build
         uses: docker/build-push-action@v6
@@ -54,15 +68,17 @@ jobs:
           context: docker
           load: true
           tags: overleaf-texlive:${{ matrix.variant }}
-          build-args: TEXLIVE_VARIANT=${{ matrix.variant }}
+          build-args: |
+            TEXLIVE_VARIANT=${{ matrix.variant }}
+            OVERLEAF_VERSION=${{ steps.name.outputs.version }}
           cache-from: type=gha,scope=texlive-${{ matrix.variant }}
           cache-to: type=gha,mode=max,scope=texlive-${{ matrix.variant }}
       - name: Size and package count
         run: |
           img=overleaf-texlive:${{ matrix.variant }}
           size=$(docker image inspect --format '{{.Size}}' "$img" | numfmt --to=iec)
-          docker pull -q sharelatex/sharelatex:6.3.0 >/dev/null
-          base=$(docker image inspect --format '{{.Size}}' sharelatex/sharelatex:6.3.0 2>/dev/null | numfmt --to=iec || true)
+          docker pull -q sharelatex/sharelatex:${{ steps.name.outputs.version }} >/dev/null
+          base=$(docker image inspect --format '{{.Size}}' sharelatex/sharelatex:${{ steps.name.outputs.version }} 2>/dev/null | numfmt --to=iec || true)
           pkgs=$(docker run --rm --entrypoint tlmgr "$img" info --list --only-installed --data name | wc -l)
           echo "${{ matrix.variant }}: $size uncompressed (base ${base:-n/a}), $pkgs TeX Live packages" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Compile docker/samples
@@ -80,6 +96,8 @@ jobs:
           context: docker
           push: true
           tags: ${{ steps.name.outputs.tags }}
-          build-args: TEXLIVE_VARIANT=${{ matrix.variant }}
+          build-args: |
+            TEXLIVE_VARIANT=${{ matrix.variant }}
+            OVERLEAF_VERSION=${{ steps.name.outputs.version }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=texlive-${{ matrix.variant }}
