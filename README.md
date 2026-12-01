@@ -47,7 +47,9 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | Send a test email | `bun run email:test you@example.com` |
 | MCP config to hand out (`--json` for scripts) / new admin token | `bun run mcp:config` / `bun run mcp:token` |
 | Backup to `backups/<stamp>/` | `bun run backup` |
-| Restore | `bun run restore backups/<stamp> --yes` |
+| Automatic backups every 6h, keep 14, optional offsite copy ([Backups](#backups)) | `bun run backup:schedule [--every 6h] [--keep 14] [--remote name:path]` |
+| One scheduled-style backup now / list local and remote backups | `bun run backup:now` / `bun run backup:list` |
+| Restore (a path, a stamp from `backup:list`, or `latest`) | `bun run restore latest --yes` |
 | Wipe all projects and users | `bun run reset --yes` |
 | Install a TeX package now | `bun run texlive <pkg>` |
 | Tests (unit) / full hosted install check | `bun run test` / `bun run test:e2e` |
@@ -72,13 +74,38 @@ Common providers (any SMTP relay works; the `--from` domain must be verified wit
 | Resend | `smtp.resend.com` | 465 | `resend` | an API key |
 | Postmark | `smtp.postmarkapp.com` | 587 | server API token | the same server API token |
 
+## Backups
+
+`bun run backup:schedule` turns on the `backup` container (compose profile `backup`, added to `COMPOSE_PROFILES` next to `hosted`). It runs inside Docker, so there is no host cron or systemd: it backs up once on start and then every `BACKUP_INTERVAL` (`30m`, `6h`, `1d`). Each backup is `backups/scheduled/<stamp>/` with `mongo.archive.gz` (mongodump over the compose network), `sharelatex-data.tgz` (the `overleaf-data` volume, mounted read-only) and `env` (a copy of `.env`). It keeps the newest `BACKUP_KEEP` locally and on the remote. `--every`, `--keep` and `--remote` write `BACKUP_INTERVAL`, `BACKUP_KEEP` and `BACKUP_RCLONE_REMOTE` to `.env`; `--remote none` clears it, `--off` stops the schedule (backups stay). `BACKUP_DIR` moves the local folder. Logs: `bun run logs backup`.
+
+**Offsite.** Set `--remote <rclone remote>:<path>` and every backup is copied there with [rclone](https://rclone.org/overview/) (S3, B2, Google Drive, SFTP, ...). Configure the remote either with a file, `BACKUP_RCLONE_CONFIG=/path/to/rclone.conf` in `.env` (make it with `rclone config`), or with rclone's env vars in `.env`, for example:
+
+```sh
+# S3 (or any S3-compatible store)         remote: s3:my-bucket/overleaf
+RCLONE_CONFIG_S3_TYPE=s3
+RCLONE_CONFIG_S3_PROVIDER=AWS
+RCLONE_CONFIG_S3_ACCESS_KEY_ID=...
+RCLONE_CONFIG_S3_SECRET_ACCESS_KEY=...
+RCLONE_CONFIG_S3_REGION=us-east-1
+# Backblaze B2                            remote: b2:my-bucket/overleaf
+RCLONE_CONFIG_B2_TYPE=b2
+RCLONE_CONFIG_B2_ACCOUNT=...
+RCLONE_CONFIG_B2_KEY=...
+```
+
+Google Drive needs an OAuth token, so use the file: run `rclone config` on any machine with a browser, create a `drive` remote named `gdrive` (scope `drive.file`), and set `BACKUP_RCLONE_CONFIG` to that `rclone.conf` and `--remote gdrive:overleaf`.
+
+**Secrets never leave the machine.** The `env` file (admin password, `MCP_TOKEN`, invite secret) is excluded from every upload; only the Mongo dump and the data archive go offsite. A restore from the remote therefore keeps your current `.env`, which is all it needs: users and projects live in Mongo. The uploaded data itself (projects, password hashes) is not encrypted by default; to encrypt it, point `--remote` at an rclone [crypt](https://rclone.org/crypt/) remote wrapping your bucket (`RCLONE_CONFIG_SECRET_TYPE=crypt`, `RCLONE_CONFIG_SECRET_REMOTE=s3:my-bucket/overleaf`, `RCLONE_CONFIG_SECRET_PASSWORD=<rclone obscure output>`, then `--remote secret:`), and keep the crypt password somewhere other than this server.
+
+**Restore.** `bun run restore <stamp> --yes` finds the stamp in `backups/` or `backups/scheduled/`; a stamp that only exists on the remote is downloaded first. `latest` picks the newest local one.
+
 ## How fast is setup
 
 The Overleaf + TeX Live image is prebuilt by CI (`.github/workflows/image.yml`) and pulled, so setup time is your download speed; restarts take seconds. If the pull fails, setup builds the image locally, which takes about 25 minutes (TeX Live installs ~3,600 small packages). If you duplicate the repo under another owner, run the Image workflow once and set `OVERLEAF_IMAGE_NAME=ghcr.io/<you>/<repo>` in `.env`.
 
 ## What is in `.env`
 
-Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only), `MCP_TOKEN`, and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG`, `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally).
+Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only; `backup` is appended by `backup:schedule`), `MCP_TOKEN`, and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG`, `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally), and the `BACKUP_*` / `RCLONE_CONFIG_*` settings from [Backups](#backups).
 
 ## The MCP server
 
@@ -107,7 +134,8 @@ Community Edition runs LaTeX compiles without a sandbox. Anyone who can compile 
 ## Layout
 
 - `package.json` / `scripts/cli.ts`: every `bun run` task. `scripts/email.ts`: `email:setup` / `email:test`. `scripts/e2e.ts`, `scripts/e2e-email.ts`: the hosted install and SMTP checks CI runs (`docker/mailpit.ci.yml` is CI's mail catcher).
-- `docker-compose.yml`: Overleaf (6.3.0 + TeX Live), Mongo replica set, Redis; plus `mcp` and `caddy` under the `hosted` profile. Data lives in named volumes.
+- `docker-compose.yml`: Overleaf (6.3.0 + TeX Live), Mongo replica set, Redis; plus `mcp` and `caddy` under the `hosted` profile and `backup` under the `backup` profile. Data lives in named volumes.
+- `scripts/backup.ts` + `docker/backup/`: backup, restore and the scheduled backup container (mongo tools + rclone).
 - `docker/Dockerfile`: TeX Live collections on the upstream image. `docker/Caddyfile`: HTTPS, `/mcp*` and `/.well-known/oauth-*` routing to the MCP server.
 - `mcp-client/`: the MCP server (fork of [overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp)), run from TypeScript source by bun.
 - `server/`: optional submodule of overleaf/overleaf for reading server code; not used at runtime.

@@ -1,9 +1,10 @@
 // Every operation on this stack, behind `bun run <task>`. See README for the list.
 import { $ } from "bun";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { emailConfigured, emailSetup, emailTest } from "./email.ts";
+import { backupTasks, withProfile } from "./backup.ts";
 
 const ROOT = join(import.meta.dir, "..");
 process.chdir(ROOT);
@@ -221,7 +222,7 @@ async function setup(args: string[]) {
   if (d) {
     next.OVERLEAF_DOMAIN = d;
     next.OVERLEAF_SITE_URL = `https://${d}`;
-    next.COMPOSE_PROFILES = "hosted";
+    next.COMPOSE_PROFILES = withProfile(env.COMPOSE_PROFILES, "hosted");
   } else {
     next.OVERLEAF_SITE_URL = env.OVERLEAF_SITE_URL ?? `http://127.0.0.1:${next.OVERLEAF_PORT}`;
   }
@@ -250,27 +251,6 @@ async function userAdd(args: string[]) {
   else console.log(`Created ${email}. Send them this link to set a password:\n  ${link}`);
 }
 
-async function backup() {
-  const stamp = new Date().toISOString().replace(/[:.]/g, "").slice(0, 15) + "Z";
-  const dir = join(ROOT, "backups", stamp);
-  mkdirSync(dir, { recursive: true });
-  await $`docker compose exec -T mongo mongodump --quiet --archive --gzip --db sharelatex > ${join(dir, "mongo.archive.gz")}`;
-  await $`docker compose exec -T sharelatex tar czf - -C /var/lib/overleaf . > ${join(dir, "sharelatex-data.tgz")}`;
-  writeFileSync(join(dir, "env"), readFileSync(ENV), { mode: 0o600 });
-  console.log(`Backup written to backups/${stamp}. Restore with: bun run restore backups/${stamp}`);
-}
-
-async function restore(args: string[]) {
-  const dir = args[0];
-  if (!dir || !existsSync(join(dir, "mongo.archive.gz"))) die("usage: bun run restore backups/<stamp>");
-  if (!args.includes("--yes")) die(`This replaces every project and user with the backup. Re-run with --yes:\n  bun run restore ${dir} --yes`);
-  await $`docker compose exec -T mongo mongorestore --quiet --archive --gzip --drop < ${join(dir, "mongo.archive.gz")}`;
-  await $`docker compose exec -T sharelatex tar xzf - -C /var/lib/overleaf < ${join(dir, "sharelatex-data.tgz")}`;
-  await $`docker compose restart sharelatex`;
-  await waitReady();
-  console.log("Restored. If the admin password differs, copy OVERLEAF_EMAIL/OVERLEAF_PASSWORD from the backup's env file.");
-}
-
 async function reset(args: string[]) {
   if (!args.includes("--yes")) die("This deletes every project and user. Re-run with: bun run reset --yes");
   await $`docker compose down -v --remove-orphans`;
@@ -296,8 +276,7 @@ const tasks: Record<string, (args: string[]) => Promise<unknown> | unknown> = {
     mcpConfig();
   },
   "user:add": userAdd,
-  backup,
-  restore,
+  ...backupTasks({ ROOT, ENV, readEnv, setEnv, flag, die, waitReady }),
   reset,
   texlive: (a) => (a.length ? $`docker compose exec sharelatex tlmgr install ${a}` : die("usage: bun run texlive <package>...")),
   "mcp:config": mcpConfig,
