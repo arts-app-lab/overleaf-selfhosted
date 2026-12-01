@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { emailConfigured, emailSetup, emailTest } from "./email.ts";
 import { backupTasks, withProfile } from "./backup.ts";
+import { zoteroTasks } from "./zotero.ts";
 
 const ROOT = join(import.meta.dir, "..");
 process.chdir(ROOT);
@@ -217,6 +218,7 @@ async function setup(args: string[]) {
     OVERLEAF_INVITE_TOKEN_SECRET: env.OVERLEAF_INVITE_TOKEN_SECRET ?? secret(32),
     OVERLEAF_PORT: port ?? env.OVERLEAF_PORT ?? "8600",
     MCP_TOKEN: env.MCP_TOKEN ?? secret(32),
+    ZOTERO_SECRET: env.ZOTERO_SECRET ?? secret(32),
   };
   const d = domain ?? env.OVERLEAF_DOMAIN;
   if (d) {
@@ -283,6 +285,7 @@ const tasks: Record<string, (args: string[]) => Promise<unknown> | unknown> = {
   "mcp:token": rotateToken,
   "email:setup": emailSetup,
   "email:test": emailTest,
+  ...zoteroTasks,
 };
 
 const [name, ...rest] = process.argv.slice(2);

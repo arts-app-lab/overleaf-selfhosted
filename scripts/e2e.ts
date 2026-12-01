@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { FormLoginProvider, connectWithOAuth } from "../mcp-client/src/oauth/test-client.ts";
+import { MockZotero } from "../mcp-client/src/zotero/mock-server.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const env = Object.fromEntries(
@@ -74,6 +75,9 @@ check("compile", r.ok && !/error/i.test(r.text.split("\n")[0]), r.text);
 
 r = await call("overleaf_list_projects", {});
 check("list projects", r.ok && Boolean(id && r.text.includes(id)), r.text);
+
+if (env.ZOTERO_API_BASE?.includes("host.docker.internal") && id) await zoteroE2E(id);
+else console.log("SKIP  Zotero sync (set ZOTERO_API_BASE=http://host.docker.internal:<port> in .env to test against the mock API)");
 
 r = await call("overleaf_delete_project", { projectId: id, confirm: true, permanent: true });
 check("delete project", r.ok, r.text);
@@ -197,6 +201,86 @@ try {
   await second.c.close();
 } catch (err) {
   check("OAuth flow", false, err instanceof Error ? (err.stack ?? err.message) : String(err));
+}
+
+// ---------- Zotero sync against a mock Zotero API (never the real one) ----------
+async function zoteroE2E(projectId: string) {
+  // Does stock CE index \cite keys from project .bib files in the browser? Look for the
+  // client-side references indexer in the shipped frontend bundle.
+  const bundle = await $`docker compose exec -T sharelatex sh -c ${"grep -rlE 'references:keys:updated' /overleaf/services/web/public/js | head -5; echo ---; grep -rlE '/references/indexAll' /overleaf/services/web/public/js | head -5; echo ---; ls /overleaf/services/web/public/js | grep -iE 'reference' | head -5"}`.cwd(ROOT).nothrow().text();
+  const [keysEvent, indexAll, worker] = bundle.split("---").map((p) => p.trim());
+  console.log(`INFO  CE frontend bundle: references:keys:updated in [${keysEvent?.replace(/\n/g, ", ")}]; indexAll in [${indexAll?.replace(/\n/g, ", ")}]; reference chunks [${worker?.replace(/\n/g, ", ")}]`);
+  check("CE frontend re-indexes \\cite keys from .bib files (references:keys:updated handler)", Boolean(keysEvent) && Boolean(indexAll), bundle);
+
+  const mock = new MockZotero("E2eMockZoteroKey00000000");
+  mock.upsert(
+    { key: "ITEM0001", title: "Attention is all you need", creators: [{ lastName: "Vaswani" }], date: "2017", extra: "Citation Key: vaswani2017attention", collections: ["COLL0001"] },
+    { key: "ITEM0002", title: "The Art of Computer Programming", creators: [{ lastName: "Knuth" }], date: "1968", itemType: "book" },
+  );
+  await mock.listen(Number(new URL(env.ZOTERO_API_BASE).port || 80), "0.0.0.0");
+  try {
+    let z = await call("zotero_link", { apiKey: mock.apiKey, projectId });
+    check("zotero_link links the project", z.ok && z.text.includes("2 items"), z.text);
+    z = await call("overleaf_read_file", { filePath: "zotero.bib", projectId });
+    check("zotero.bib written with header and BBT key", z.ok && z.text.startsWith("% Managed by Zotero sync") && z.text.includes("@article{vaswani2017attention,") && /@book\{knuth_/.test(z.text), z.text);
+
+    mock.upsert({ key: "ITEM0003", title: "Generative adversarial nets", creators: [{ lastName: "Goodfellow" }], date: "2014", extra: "Citation Key: goodfellow2014" });
+    mock.remove("ITEM0002");
+    z = await call("zotero_sync_now", { projectId });
+    check("zotero_sync_now picks up the new library version", z.ok && z.text.includes("file updated"), z.text);
+    z = await call("overleaf_read_file", { filePath: "zotero.bib", projectId });
+    check("zotero.bib updated (added + deleted)", z.ok && z.text.includes("goodfellow2014,") && !z.text.includes("knuth_"), z.text);
+    const before = mock.requests.length;
+    z = await call("zotero_sync_now", { projectId });
+    check("unchanged library: one 304, no write", z.ok && z.text.includes("file unchanged") && mock.requests.length > before && mock.requests.slice(before).every((q) => q.status === 304), `${z.text} ${JSON.stringify(mock.requests.slice(before))}`);
+
+    const cli = await $`bun run zotero:status --json`.cwd(ROOT).nothrow().text();
+    check("bun run zotero:status --json", cli.includes(`"projectId": "${projectId}"`) && cli.includes('"ok": true'), cli);
+    const cliSync = await $`bun run zotero:sync --project ${projectId} --json`.cwd(ROOT).nothrow().text();
+    check("bun run zotero:sync --json", cliSync.includes('"ok": true') && cliSync.includes('"mode": "unchanged"'), cliSync);
+
+    // Extension HTTP API with the admin's own Overleaf session cookie.
+    const jar = new Map<string, string>();
+    const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+    const take = (res: Response) => {
+      for (const c of res.headers.getSetCookie()) {
+        const [pair] = c.split(";");
+        jar.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1));
+      }
+    };
+    const loginPage = await insecure(`${base}/login`, { redirect: "manual" });
+    take(loginPage);
+    const csrf = /ol-csrfToken" content="([^"]+)"/.exec(await loginPage.text())?.[1] ?? "";
+    const login = await insecure(`${base}/login`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { cookie: cookie(), "content-type": "application/json", "x-csrf-token": csrf },
+      body: JSON.stringify({ email: env.OVERLEAF_EMAIL, password: env.OVERLEAF_PASSWORD, _csrf: csrf }),
+    });
+    take(login);
+    const H = { cookie: cookie(), "x-requested-with": "overleaf-zotero", origin: base };
+    const api = async (path: string, init: RequestInit = {}) => {
+      const res = await insecure(`${base}/mcp/zotero/${path}`, init);
+      return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, any> };
+    };
+    let a = await api(`status?projectId=${projectId}`, { headers: { "x-requested-with": "overleaf-zotero", origin: base } });
+    check("extension API: no session -> 401", a.status === 401 && a.body.error === "not signed in", JSON.stringify(a));
+    a = await api(`status?projectId=${projectId}`, { headers: { ...H, "x-requested-with": "" } });
+    check("extension API: no X-Requested-With -> 403", a.status === 403, JSON.stringify(a));
+    a = await api(`status?projectId=${projectId}`, { headers: H });
+    check("extension API: status", a.status === 200 && a.body.linked === true && a.body.file === "zotero.bib" && a.body.items === 2, JSON.stringify(a));
+    a = await api(`search?projectId=${projectId}&q=goodfellow&limit=20`, { headers: H });
+    check("extension API: search", a.status === 200 && a.body.results?.[0]?.key === "goodfellow2014" && a.body.results[0].inBib === true, JSON.stringify(a));
+    a = await api("cite", { method: "POST", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ projectId, key: "vaswani2017attention" }) });
+    check("extension API: cite", a.status === 200 && a.body.key === "vaswani2017attention" && a.body.added === false, JSON.stringify(a));
+
+    z = await call("zotero_unlink", { projectId });
+    check("zotero_unlink", z.ok, z.text);
+    a = await api(`search?projectId=${projectId}&q=x`, { headers: H });
+    check("extension API: unlinked -> 404 project not linked", a.status === 404 && a.body.error === "project not linked", JSON.stringify(a));
+  } finally {
+    mock.close();
+  }
 }
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");

@@ -38,7 +38,7 @@
     "recon": "bun src/cli/recon.ts",
     "smoke": "bun src/cli/smoke.ts",
     "mcp-check": "bun src/cli/mcp-check.ts",
-    "test": "bun src/cli/parser-check.ts && bun src/cli/oauth-check.ts",
+    "test": "bun src/cli/parser-check.ts && bun src/cli/oauth-check.ts && bun src/cli/zotero-check.ts",
     "feature-check": "bun src/cli/feature-check.ts",
     "start": "bun src/index.ts",
     "live-check": "bun scripts/live-check.mjs",

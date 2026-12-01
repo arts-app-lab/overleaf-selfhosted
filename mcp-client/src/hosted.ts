@@ -18,6 +18,7 @@ import { VERSION } from "./version.js";
 import { OAuthServer } from "./oauth/server.js";
 import { OAuthStore } from "./oauth/store.js";
 import { overleafSessionAlive, overleafSignIn, type SignedIn } from "./oauth/overleaf.js";
+import { startZotero } from "./zotero/hosted.js";
 
 export interface HostedOptions {
   /** Shared admin token (16+ chars). */
@@ -63,6 +64,7 @@ export function createHostedServer(opts: HostedOptions): { server: Server; oauth
   });
 
   const adminContext = new AppContext();
+  const zotero = startZotero(adminContext, opts.homeDir);
   const sessions = new Map<string, Session>();
 
   const sameToken = (candidate: string) => {
@@ -105,6 +107,7 @@ export function createHostedServer(opts: HostedOptions): { server: Server; oauth
     try {
       const url = new URL(req.url ?? "/", "http://x");
       if (url.pathname === "/healthz") return send(res, 200, { ok: true, version: VERSION });
+      if (url.pathname.startsWith("/mcp/zotero/")) return await zotero.handle(req, res, url);
       if (await oauth.handle(req, res, url)) return;
 
       const route = /^\/mcp(?:\/([^/]+))?\/?$/.exec(url.pathname);

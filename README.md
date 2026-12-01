@@ -52,6 +52,8 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | Restore (a path, a stamp from `backup:list`, or `latest`) | `bun run restore latest --yes` |
 | Wipe all projects and users | `bun run reset --yes` |
 | Install a TeX package now | `bun run texlive <pkg>` |
+| Link a project to Zotero (key on stdin; `--group <id>`, `--collection <name>` optional) | `bun run zotero:link --project <name> --api-key-stdin` |
+| Zotero links, item counts, last sync / sync now / unlink | `bun run zotero:status` / `bun run zotero:sync` / `bun run zotero:unlink --project <name>` |
 | Tests (unit) / full hosted install check | `bun run test` / `bun run test:e2e` |
 
 ## Email (optional)
@@ -106,6 +108,7 @@ The Overleaf + TeX Live image is prebuilt by CI (`.github/workflows/image.yml`) 
 ## What is in `.env`
 
 Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only; `backup` is appended by `backup:schedule`), `MCP_TOKEN`, and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG`, `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally), and the `BACKUP_*` / `RCLONE_CONFIG_*` settings from [Backups](#backups).
+Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only), `MCP_TOKEN`, `ZOTERO_SECRET` (encrypts stored Zotero API keys), and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG`, `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally).
 
 ## The MCP server
 
@@ -114,6 +117,39 @@ Tools: status, list/select/create/rename/delete/download projects, invite collab
 Locally it runs over stdio, signs in as the admin with the password from `.env` and renews its own session.
 
 Hosted it runs as the `mcp` container (`mcp-client/src/http.ts`, `hosted.ts`) behind Caddy and is an OAuth 2.1 authorization server per the MCP spec (`mcp-client/src/oauth/`): discovery at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`, dynamic client registration, authorization code + PKCE, refresh tokens, all endpoints under `/mcp/oauth/` so they don't collide with Overleaf's `/login` and `/register`. The sign-in page checks the email and password by logging in to Overleaf and keeps only that Overleaf session (cookie jar) in the `mcp-session` volume, never the password. Each MCP session gets its own context and project selection. Tokens survive restarts; if Overleaf signs the user out, their tokens are dropped and the client asks them to sign in again. The shared `MCP_TOKEN` (`Authorization: Bearer`, or `/mcp/<token>`) still works and acts as the admin, for automation and CI.
+
+## Zotero
+
+Typing `\cite{` in the Overleaf editor offers every item in your Zotero library (or one collection). Overleaf CE builds `\cite` completions in the browser from the project's `.bib` files, so the MCP server keeps one file, `zotero.bib` by default, in each linked project in sync with Zotero:
+
+1. Create a Zotero API key at <https://www.zotero.org/settings/keys/new>. Tick "Allow library access". Read-only is enough. For a group library, also give read access to that group.
+2. Link the project. Every `zotero:*` task accepts `--json`. They never prompt when a flag or stdin is given:
+   ```sh
+   printf '%s' "$ZOTERO_KEY" | bun run zotero:link --project "My thesis" --api-key-stdin
+   # optional: --group 123456  --collection "Thesis"  --file refs/zotero.bib  --format biblatex
+   ```
+3. Put `\bibliography{zotero}` (or `\addbibresource{zotero.bib}`) in the document.
+
+From MCP clients the same commands are tools: `zotero_link`, `zotero_status`, `zotero_sync_now`, `zotero_search` (title, author, year or key; shows whether each item is in the bib) and `zotero_cite` (adds an item if needed and returns `\cite{key}`), plus `zotero_unlink`.
+
+- **Live:** hosted, the `mcp` container subscribes to the [Zotero Streaming API](https://www.zotero.org/support/dev/web_api/v3/streaming_api) and resyncs within seconds of a change. As a fallback it polls every `ZOTERO_POLL_SECONDS` (default 120). A poll of an unchanged library costs one `304`, because syncs send `If-Modified-Since-Version` and only fetch items changed since the last library version. Locally (stdio) there is no background runner, so run `bun run zotero:sync` when you want an update.
+- **Keys:** a Better BibTeX pinned key (`Citation Key: …` in the item's Extra field) or Zotero's native citation key is used when set. Otherwise the key comes from Zotero's export. Output is sorted and deterministic, so the file is only rewritten when something actually changed. After each write, open editors are told to re-index, as Overleaf does when you edit a `.bib` yourself.
+- **Only the target file is touched.** It begins with `% Managed by Zotero sync — edits here are overwritten`. Put your own entries in another `.bib`.
+- **Who writes:** the account that created the link. Over OAuth that is the user's own Overleaf session, kept in the `mcp` container. With `bun run zotero:link` or the MCP token it is the admin (`OVERLEAF_EMAIL`). Either way, that account must own the project or be a collaborator with "Can edit" (Overleaf → Share). If an OAuth user is signed out of Overleaf, syncing stops and `zotero_status` shows the error until they reconnect. Users see and manage only their own links; the admin token sees all of them.
+- **Storage:** links and item caches live in the `mcp-session` volume (`/data/zotero`). API keys are encrypted with AES-256-GCM using a key derived from `ZOTERO_SECRET`, which setup generates. On older installs, rerun `bun run setup` to add it. `ZOTERO_SYNC=0` turns the background runner off.
+- **Size:** Overleaf indexes at most about 6 MB of `.bib` per project, and a text doc is capped at about 2 MB. For very large libraries, link a collection instead of the whole library.
+
+### HTTP API (for the browser extension)
+
+The `mcp` container serves this under `/mcp/zotero/`, on the same origin as Overleaf. A request must carry the user's Overleaf session cookie (`credentials: "include"`) and the header `X-Requested-With: overleaf-zotero`. Its `Origin`, if sent, must be the Overleaf site (or listed in `ZOTERO_ALLOWED_ORIGINS`). The cookie is checked against Overleaf's `/user/personal_info` and project membership against `/project/<id>/entities`; both checks are cached for 60 s. No CORS headers are sent.
+
+| Request | Response |
+| --- | --- |
+| `GET /mcp/zotero/status?projectId=…` | `{ linked: boolean, file?: string, items?: number, lastSync?: string }` |
+| `GET /mcp/zotero/search?projectId=…&q=…&limit=20` | `{ results: [{ key, title, authors, year, type, inBib }] }`. This searches the locally synced items, with no Zotero round trip. |
+| `POST /mcp/zotero/cite` with `{ projectId, key }` (citation key or Zotero item key) | `{ key, added }`. For collection links, an item from outside the collection is fetched, appended and kept. |
+
+Errors: `401 {error:"not signed in"}`, `404 {error:"project not linked"}` (also returned when the user cannot read the project), `403` when the header or origin is wrong, `400` for bad input.
 
 ## TeX Live
 

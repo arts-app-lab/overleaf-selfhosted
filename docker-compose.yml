@@ -103,6 +103,15 @@ services:
       # Public origin: the OAuth issuer and the URL people add as a connector.
       OVERLEAF_SITE_URL: ${OVERLEAF_SITE_URL:-}
       OVERLEAF_DOMAIN: ${OVERLEAF_DOMAIN:-}
+      # Zotero sync (README "Zotero"): encrypts stored API keys; runner on unless ZOTERO_SYNC=0.
+      ZOTERO_SECRET: ${ZOTERO_SECRET:-}
+      ZOTERO_SYNC: ${ZOTERO_SYNC:-1}
+      ZOTERO_POLL_SECONDS: ${ZOTERO_POLL_SECONDS:-120}
+      ZOTERO_API_BASE: ${ZOTERO_API_BASE:-https://api.zotero.org}
+      ZOTERO_STREAM_URL: ${ZOTERO_STREAM_URL:-wss://stream.zotero.org}
+    extra_hosts:
+      # lets CI point ZOTERO_API_BASE at a mock Zotero API on the host
+      - "host.docker.internal:host-gateway"
     healthcheck:
       test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8765/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
