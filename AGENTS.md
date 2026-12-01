@@ -9,7 +9,8 @@ This repo is self-hosted Overleaf Community Edition plus an MCP server for it. E
 3. Run it:
    - Local: `bun run setup`
    - Hosted: `bun run setup --domain <domain>` (optionally `--email <admin email>`)
-   - If the image pull fails, setup falls back to a ~25 minute local build; say so before waiting on it.
+   - TeX Live: the default `lean` image covers typical papers, theses and Beamer. If the user needs broad package coverage (many unusual packages, `latexextra` styles), add `--texlive full` (bigger download).
+   - If the image pull fails, setup falls back to a local build (minutes for lean, ~10 for full); say so before waiting on it.
 4. Verify: `bun run status`. Hosted: `curl -s -o /dev/null -w '%{http_code}' https://<domain>/login` is 200, `https://<domain>/mcp` without a token is 401 with a `WWW-Authenticate: Bearer resource_metadata=...` header, and `curl -s https://<domain>/.well-known/oauth-authorization-server` returns JSON.
 5. Connect the MCP (next section) and confirm with one real call, e.g. the `overleaf_status` tool.
 6. Tell the user: the Overleaf URL, that the admin login is in `.env`, how to add people (`bun run user:add <email>` prints a set-password link; it also emails it once SMTP is set up), and the MCP connection details from `bun run mcp:config`.
@@ -40,7 +41,8 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 | New admin MCP token (admin/automation clients must update; OAuth users unaffected) | `bun run mcp:token` |
 | Backup / restore | `bun run backup` / `bun run restore <stamp or path or latest> --yes` |
 | Automatic backups (in Docker, no cron), optional offsite via rclone | `bun run backup:schedule [--every 6h] [--keep 14] [--remote name:path]`; `bun run backup:now`; `bun run backup:list` |
-| Missing LaTeX package (`File 'x.sty' not found`) | `bun run texlive <pkg>` now; add to `TEXLIVE_PACKAGES` in `.env` + `bun run up` to keep |
+| Missing LaTeX package (`File 'x.sty' not found`) | `bun run texlive x.sty --json` (resolves and installs the package now); add the printed package to `TEXLIVE_PACKAGES` in `.env` + `bun run up` to keep; many missing → `bun run setup --texlive full` |
+| Switch TeX Live image | `bun run setup --texlive full` or `--texlive lean` |
 | Zotero links: list / sync now / unlink | `bun run zotero:status --json` / `bun run zotero:sync --json` / `bun run zotero:unlink --project <name> --json` |
 | Wipe everything | `bun run reset --yes`, **only when the user explicitly asks** |
 
@@ -74,10 +76,22 @@ bun run backup:schedule --off --json
 4. Check: `bun run zotero:status --json` shows `items` > 0 and no `lastError`. Tell the user to add `\bibliography{zotero}` (or `\addbibresource{zotero.bib}`) and that `zotero.bib` is overwritten on every Zotero change.
 5. From MCP: `zotero_link`, `zotero_status`, `zotero_sync_now`, `zotero_search`, `zotero_cite` (returns `\cite{key}`; insert it with `overleaf_edit_file`), `zotero_unlink`. The extension HTTP API is documented in README "Zotero".
 
+## Fix a compile that fails on a missing package
+
+Copy-paste, replacing `foo.sty` with the file named in `File 'foo.sty' not found`:
+
+```sh
+bun run texlive foo.sty --json      # {"ok":true,"installed":["foo"],...,"next":"..."}; on failure "next" says what to do
+# recompile (MCP tool overleaf_compile); to keep it after container recreation:
+echo 'TEXLIVE_PACKAGES=foo' >> .env && bun run up    # append to an existing TEXLIVE_PACKAGES line instead if there is one
+# many packages missing: bun run setup --texlive full
+```
+
 ## Working on the code
 
 - `scripts/cli.ts`: every task (backup/restore logic in `scripts/backup.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
 - `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` + `hosted.ts` = hosted (OAuth per user, or the admin bearer header / `/mcp/<token>`), `oauth/` = the OAuth server, sign-in page and token store (`/data/oauth.json`, per-user cookie jars in `/data/users/<id>/`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
 - `mcp-client/src/zotero/`: Zotero sync (API client, bib rendering, store, stream/poll runner in `service.ts`, extension API in `http-api.ts`, `mock-server.ts` for tests/CI). Tools in `src/tools/zotero.ts`, tasks in `scripts/zotero.ts`.
+- TeX Live package lists: `docker/texlive/lean.txt` (default image) and `full.txt`. tlmgr does not pull a single package's LaTeX dependencies, so list them too. `bun run test:texlive <image> --json` compiles `docker/samples/*.tex` in an image; the Image workflow runs it on every PR touching `docker/` (amd64-only, so build there, not on arm64 Macs).
 - `bun run test` runs unit tests and typecheck offline, including `mcp-client/src/cli/oauth-check.ts` (full OAuth flow against a fake Overleaf). CI (`.github/workflows/ci.yml`) also does a full hosted install and drives the MCP over HTTPS.
 - Community Edition compiles are not sandboxed: anyone who can compile has root in the container. Don't open it to untrusted users.

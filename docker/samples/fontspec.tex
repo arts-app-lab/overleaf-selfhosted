@@ -1,0 +1,11 @@
+% !engine: xelatex lualatex
+% Unicode engines with fontspec and unicode-math. XeTeX looks fonts up by name
+% through fontconfig, which does not see TeX Live's fonts, so load them by file name.
+\documentclass{article}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic]
+\setmathfont{texgyretermes-math.otf}
+\begin{document}
+Ünïcödé text — “quotes”, $∑_{i=1}^n α_i ≤ ∞$.
+\end{document}

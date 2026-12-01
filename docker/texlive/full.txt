@@ -1,0 +1,10 @@
+# TeX Live packages for the "full" image (tag <version>-full): eight collections,
+# about 3,700 packages. Same format as lean.txt.
+collection-latexrecommended
+collection-latexextra
+collection-fontsrecommended
+collection-bibtexextra
+collection-mathscience
+collection-pictures
+collection-publishers
+collection-langenglish

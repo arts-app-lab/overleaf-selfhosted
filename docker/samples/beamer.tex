@@ -1,0 +1,12 @@
+% A Beamer talk with the metropolis theme and a TikZ picture.
+\documentclass{beamer}
+\usetheme{metropolis}
+\usepackage{tikz,booktabs,siunitx}
+\title{Lean image sample}\author{CI}
+\begin{document}
+\maketitle
+\begin{frame}{A slide}
+  \begin{itemize}\item<1-> first \item<2-> second\end{itemize}
+  \begin{tikzpicture}\draw[thick,->] (0,0) -- (2,1) node[right]{$\SI{3}{\metre}$};\end{tikzpicture}
+\end{frame}
+\end{document}
