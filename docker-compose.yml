@@ -14,6 +14,9 @@ services:
         OVERLEAF_IMAGE: ${OVERLEAF_IMAGE:-sharelatex/sharelatex:6.3.0}
         TEXLIVE_PACKAGES: ${TEXLIVE_PACKAGES:-}
         TEXLIVE_SCHEME: ${TEXLIVE_SCHEME:-}
+    # Overleaf only publishes amd64 images. Pinning the platform makes Apple Silicon
+    # and other ARM hosts run it under emulation instead of failing to find a match.
+    platform: linux/amd64
     restart: unless-stopped
     stop_grace_period: 60s
     depends_on:

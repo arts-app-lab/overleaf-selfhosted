@@ -2,7 +2,7 @@
 
 Overleaf Community Edition in Docker, TeX Live that compiles real documents, and an MCP server so Claude (or any MCP client) can list, read, edit, compile and manage projects. Duplicate this repo, run one command, done. Every task is `bun run <task>`.
 
-Needs Docker (Compose v2) and [Bun](https://bun.sh). Nothing else.
+Needs Docker (Compose v2) and [Bun](https://bun.sh). Nothing else. Overleaf's image is amd64-only: on Apple Silicon or other ARM machines it runs under emulation (Docker Desktop and Colima handle this automatically), which works but compiles more slowly. Host it on an x86 server for real use.
 
 ## Host it for a group
 
