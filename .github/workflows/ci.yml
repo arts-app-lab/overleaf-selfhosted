@@ -20,7 +20,7 @@ jobs:
       - name: bun run upgrade --dry-run resolves a target and changes nothing
         run: |
           bun run upgrade --dry-run
-          bun run --silent upgrade --dry-run --json | jq -e '.ok and .dryRun and (.current | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and (.upToDate or ((.target | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and (.image | endswith(.target + "-lean"))))'
+          bun run --silent upgrade --dry-run --json | jq -e '.ok and .dryRun and (.current | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and (.upToDate or ((.target | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and (.target as $t | .image | endswith($t + "-lean"))))'
           test -z "$(git status --porcelain)" && test ! -e .env && test ! -e backups
 
   extension:
