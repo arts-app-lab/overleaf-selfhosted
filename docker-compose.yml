@@ -5,13 +5,15 @@
 #           in front of Overleaf, plus the MCP server at https://<domain>/mcp
 services:
   sharelatex:
-    # Prebuilt by .github/workflows/image.yml. Set TEXLIVE_* or OVERLEAF_IMAGE in
-    # .env to build docker/Dockerfile locally instead.
-    image: ${OVERLEAF_IMAGE_NAME:-ghcr.io/arts-app-lab/overleaf-selfhosted}:${OVERLEAF_LOCAL_TAG:-6.3.0}
+    # Prebuilt by .github/workflows/image.yml. OVERLEAF_TEXLIVE=lean|full picks the
+    # variant. Set TEXLIVE_* or OVERLEAF_IMAGE in .env to build docker/Dockerfile
+    # locally instead.
+    image: ${OVERLEAF_IMAGE_NAME:-ghcr.io/arts-app-lab/overleaf-selfhosted}:${OVERLEAF_LOCAL_TAG:-6.3.0-${OVERLEAF_TEXLIVE:-lean}}
     build:
       context: ./docker
       args:
         OVERLEAF_IMAGE: ${OVERLEAF_IMAGE:-sharelatex/sharelatex:6.3.0}
+        TEXLIVE_VARIANT: ${OVERLEAF_TEXLIVE:-lean}
         TEXLIVE_PACKAGES: ${TEXLIVE_PACKAGES:-}
         TEXLIVE_SCHEME: ${TEXLIVE_SCHEME:-}
     # Overleaf only publishes amd64 images. Pinning the platform makes Apple Silicon

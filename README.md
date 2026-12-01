@@ -51,7 +51,7 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | One scheduled-style backup now / list local and remote backups | `bun run backup:now` / `bun run backup:list` |
 | Restore (a path, a stamp from `backup:list`, or `latest`) | `bun run restore latest --yes` |
 | Wipe all projects and users | `bun run reset --yes` |
-| Install a TeX package now | `bun run texlive <pkg>` |
+| Install a TeX package now | `bun run texlive <pkg or file.sty>` |
 | Link a project to Zotero (key on stdin; `--group <id>`, `--collection <name>` optional) | `bun run zotero:link --project <name> --api-key-stdin` |
 | Zotero links, item counts, last sync / sync now / unlink | `bun run zotero:status` / `bun run zotero:sync` / `bun run zotero:unlink --project <name>` |
 | Tests (unit) / full hosted install check | `bun run test` / `bun run test:e2e` |
@@ -103,12 +103,11 @@ Google Drive needs an OAuth token, so use the file: run `rclone config` on any m
 
 ## How fast is setup
 
-The Overleaf + TeX Live image is prebuilt by CI (`.github/workflows/image.yml`) and pulled, so setup time is your download speed; restarts take seconds. If the pull fails, setup builds the image locally, which takes about 25 minutes (TeX Live installs ~3,600 small packages). If you duplicate the repo under another owner, run the Image workflow once and set `OVERLEAF_IMAGE_NAME=ghcr.io/<you>/<repo>` in `.env`.
+The Overleaf + TeX Live image is prebuilt by CI (`.github/workflows/image.yml`) and pulled, so setup time is your download speed; restarts take seconds. Measured in CI: upstream Overleaf is 858 MB, the default `lean` image 1.0 GB (347 packages, TeX Live installs in ~25 s), `full` 2.3 GB (3,728 packages, ~5 min). See [TeX Live](#tex-live). If the pull fails, setup builds the chosen image locally: a couple of minutes for `lean`, about 10 for `full`. If you duplicate the repo under another owner, run the Image workflow once and set `OVERLEAF_IMAGE_NAME=ghcr.io/<you>/<repo>` in `.env`.
 
 ## What is in `.env`
 
-Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only; `backup` is appended by `backup:schedule`), `MCP_TOKEN`, and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG`, `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally), and the `BACKUP_*` / `RCLONE_CONFIG_*` settings from [Backups](#backups).
-Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only), `MCP_TOKEN`, `ZOTERO_SECRET` (encrypts stored Zotero API keys), and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG`, `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally).
+Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only; `backup` is appended by `backup:schedule`), `MCP_TOKEN`, `ZOTERO_SECRET` (encrypts stored Zotero API keys), and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_TEXLIVE` (`lean` default, or `full`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG` (overrides the whole tag), `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally), and the `BACKUP_*` / `RCLONE_CONFIG_*` settings from [Backups](#backups).
 
 ## The MCP server
 
@@ -153,13 +152,21 @@ Errors: `401 {error:"not signed in"}`, `404 {error:"project not linked"}` (also 
 
 ## TeX Live
 
-The upstream image ships TeX Live's minimal scheme: roughly 150 packages, enough for a blank `article` and little else. `docker/Dockerfile` installs these collections on top: `latexrecommended`, `latexextra`, `fontsrecommended`, `bibtexextra` (biblatex and biber), `mathscience` (siunitx, physics), `pictures` (TikZ, pgfplots), `publishers` (IEEEtran, acmart, elsarticle, revtex) and `langenglish`. That covers most papers, theses and Beamer slides.
+The upstream image ships TeX Live's minimal scheme: roughly 150 packages, enough for a blank `article` and little else. Two prebuilt images add to it:
 
-- **Need one more package now:** `bun run texlive algorithm2e minted`. This installs into the running container and is lost on the next rebuild.
-- **Keep it permanently:** add the package to `TEXLIVE_PACKAGES` in `.env` (space separated, this replaces the default list, so start from the list in `docker/Dockerfile`) and run `bun run up`. Any `TEXLIVE_*` or `OVERLEAF_IMAGE` setting makes `bun run up` build locally (about 25 minutes) instead of pulling, and the package survives restarts, pulls and reboots.
+| Variant | Tag | Packages | What it is |
+| --- | --- | --- | --- |
+| `lean` (default) | `6.3.0` (also `6.3.0-lean`, `latest`) | ~350 | `collection-latexrecommended` + `collection-fontsrecommended` plus a cherry-picked list: biblatex/biber, TikZ/pgfplots, siunitx, booktabs, cleveref, enumitem, algorithm2e/algorithmicx, tcolorbox, mhchem, beamer + metropolis, IEEEtran, acmart, elsarticle, revtex, llncs. See [`docker/texlive/lean.txt`](docker/texlive/lean.txt). |
+| `full` | `6.3.0-full` (also `latest-full`) | ~3,700 | Eight collections: `latexrecommended`, `latexextra`, `fontsrecommended`, `bibtexextra`, `mathscience`, `pictures`, `publishers`, `langenglish` ([`docker/texlive/full.txt`](docker/texlive/full.txt)). |
+
+CI compiles every file in [`docker/samples/`](docker/samples) (biblatex article, Beamer deck, IEEEtran, acmart, elsarticle, revtex, LNCS, TikZ/pgfplots figure, siunitx table, fontspec under XeLaTeX and LuaLaTeX) inside each image before publishing it; `bun run test:texlive [image] [--json]` runs the same check locally.
+
+- **Pick the full image:** `bun run setup --texlive full` (or `OVERLEAF_TEXLIVE=full` in `.env`, then `bun run up`). Back to lean: `--texlive lean`.
+- **Need one more package now:** `bun run texlive algorithm2e`, or paste the missing file from the error: `bun run texlive algorithm2e.sty` finds its package. This installs into the running container and is lost when it is recreated. `--json` gives machine-readable output.
+- **Keep it permanently:** add the package to `TEXLIVE_PACKAGES` in `.env` (space separated, installed on top of the chosen variant) and run `bun run up`. Any `TEXLIVE_*` or `OVERLEAF_IMAGE` setting makes `bun run up` build locally instead of pulling, and the package survives restarts, pulls and reboots. If it is broadly useful, send a PR adding it to `docker/texlive/lean.txt`.
 - **Everything:** set `TEXLIVE_SCHEME=scheme-full` in `.env` and rerun `bun run up`. Expect several GB and a long build.
 
-A compile that fails with `File 'something.sty' not found` is this, not a bug in the document.
+A compile that fails with `File 'something.sty' not found` is this, not a bug in the document: `bun run texlive something.sty`, or switch to `full`.
 
 ## Security
 
@@ -172,7 +179,7 @@ Community Edition runs LaTeX compiles without a sandbox. Anyone who can compile 
 - `package.json` / `scripts/cli.ts`: every `bun run` task. `scripts/email.ts`: `email:setup` / `email:test`. `scripts/e2e.ts`, `scripts/e2e-email.ts`: the hosted install and SMTP checks CI runs (`docker/mailpit.ci.yml` is CI's mail catcher).
 - `docker-compose.yml`: Overleaf (6.3.0 + TeX Live), Mongo replica set, Redis; plus `mcp` and `caddy` under the `hosted` profile and `backup` under the `backup` profile. Data lives in named volumes.
 - `scripts/backup.ts` + `docker/backup/`: backup, restore and the scheduled backup container (mongo tools + rclone).
-- `docker/Dockerfile`: TeX Live collections on the upstream image. `docker/Caddyfile`: HTTPS, `/mcp*` and `/.well-known/oauth-*` routing to the MCP server.
+- `docker/Dockerfile`: TeX Live on the upstream image, package lists in `docker/texlive/{lean,full}.txt`, test documents in `docker/samples/`. `docker/Caddyfile`: HTTPS, `/mcp*` and `/.well-known/oauth-*` routing to the MCP server.
 - `mcp-client/`: the MCP server (fork of [overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp)), run from TypeScript source by bun.
 - `server/`: optional submodule of overleaf/overleaf for reading server code; not used at runtime.
 

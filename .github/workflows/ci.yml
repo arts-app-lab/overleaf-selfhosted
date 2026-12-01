@@ -55,7 +55,7 @@ jobs:
       # Upstream image (minimal TeX Live) so CI doesn't wait on the TeX Live build;
       # the test document only needs article.
       # Mailpit (docker/mailpit.ci.yml) catches mail for the SMTP check below.
-      - run: printf 'OVERLEAF_IMAGE_NAME=sharelatex/sharelatex\nCOMPOSE_FILE=docker-compose.yml:docker/mailpit.ci.yml\n' > .env
+      - run: printf 'OVERLEAF_IMAGE_NAME=sharelatex/sharelatex\nOVERLEAF_LOCAL_TAG=6.3.0\nCOMPOSE_FILE=docker-compose.yml:docker/mailpit.ci.yml\n' > .env
       # Zotero sync is tested against a mock API that e2e.ts serves on the runner (never api.zotero.org).
       - run: printf 'ZOTERO_API_BASE=http://host.docker.internal:8791\nZOTERO_STREAM_URL=off\n' >> .env
       - run: bun run setup --domain localhost

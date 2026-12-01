@@ -1,0 +1,38 @@
+# TeX Live packages for the default "lean" image (tag <version>).
+# One or more tlmgr package names per line; '#' starts a comment.
+# tlmgr does not resolve LaTeX-level dependencies of single packages, so a
+# package's own requirements are listed next to it. docker/samples/*.tex must
+# compile with this set (CI checks). Anything missing: bun run texlive <pkg>,
+# or switch to the full image (OVERLEAF_TEXLIVE=full).
+
+# Collections that are already small and broadly needed
+collection-latexrecommended   # beamer, booktabs, caption/subcaption, listings, microtype, xcolor, koma-script, memoir, fontspec, mathtools, ...
+collection-fontsrecommended   # Latin Modern, TeX Gyre, Times/Helvetica clones, cm-super, ...
+
+# Bibliographies
+biblatex biber logreq csquotes biblatex-ieee
+# natbib, bibtex: already in the base image
+
+# Graphics and plots
+pgf pgfplots tikz-cd xkeyval standalone
+
+# Tables, lists, layout
+siunitx multirow makecell threeparttable adjustbox collectbox
+enumitem cleveref titlesec tocloft appendix placeins wrapfig
+changepage ifoddpage footmisc soul ulem lipsum blindtext
+environ trimspaces xstring comment todonotes tcolorbox tikzfill pdfcol
+etoc minitoc nomencl xurl newunicodechar subfiles import acronym bigfoot
+
+# Maths and science
+cancel physics units thmtools stmaryrd doublestroke mhchem chemgreek
+
+# Algorithms and code
+algorithm2e relsize algorithmicx algorithms
+
+# Publisher and thesis classes (with their requirements)
+ieeetran
+acmart preprint totpages ncctools hyperxmp ifmtarg luacode draftwatermark libertine inconsolata newtx fontaxes mweights kastrup xpatch upquote
+elsarticle
+revtex
+llncs aliascnt
+beamertheme-metropolis pgfopts beamerposter

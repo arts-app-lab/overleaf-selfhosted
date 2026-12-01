@@ -213,12 +213,15 @@ async function setup(args: string[]) {
   const domain = flag(args, "domain");
   const email = flag(args, "email");
   const port = flag(args, "port");
+  const texlive = flag(args, "texlive");
+  if (texlive && !["lean", "full"].includes(texlive)) die(`--texlive must be lean or full, not ${texlive}. Example: bun run setup --texlive full`);
   const env = readEnv();
   const next: Record<string, string | undefined> = {
     OVERLEAF_INVITE_TOKEN_SECRET: env.OVERLEAF_INVITE_TOKEN_SECRET ?? secret(32),
     OVERLEAF_PORT: port ?? env.OVERLEAF_PORT ?? "8600",
     MCP_TOKEN: env.MCP_TOKEN ?? secret(32),
     ZOTERO_SECRET: env.ZOTERO_SECRET ?? secret(32),
+    OVERLEAF_TEXLIVE: texlive ?? env.OVERLEAF_TEXLIVE,
   };
   const d = domain ?? env.OVERLEAF_DOMAIN;
   if (d) {
@@ -268,6 +271,60 @@ async function rotateToken() {
   mcpConfig();
 }
 
+// bun run texlive <package|file.sty>... [--json]: install into the running container.
+// Non-interactive; --json prints {ok, installed, resolved, persistent, next} (also on failure).
+async function texlive(argv: string[]) {
+  const json = argv.includes("--json");
+  const args = argv.filter((a) => a !== "--json");
+  const full = readEnv().OVERLEAF_TEXLIVE === "full";
+  const switchFull = full
+    ? ""
+    : " If packages go missing often, switch to the full TeX Live image (~3,700 packages): bun run setup --texlive full";
+  const fail = (error: string, next: string): never => {
+    if (json) {
+      console.log(JSON.stringify({ ok: false, error, next }));
+      process.exit(1);
+    }
+    die(`${error}\nNext step: ${next}`);
+  };
+  if (!args.length) fail("No package given.", "bun run texlive <package or missing file>, e.g. bun run texlive algorithm2e or bun run texlive algorithm2e.sty");
+  const running = await $`docker compose ps --status running --services`.quiet().nothrow().text();
+  if (!running.split("\n").includes("sharelatex")) fail("The sharelatex container is not running.", "bun run up, then rerun this command.");
+  // Names like foo.sty / bar.cls (straight from "File `foo.sty' not found") resolve to their package.
+  const resolved: Record<string, string> = {};
+  const pkgs: string[] = [];
+  for (const a of args) {
+    if (!/\.(sty|cls|bst|bbx|cbx|def|fd|tex)$/.test(a)) {
+      pkgs.push(a);
+      continue;
+    }
+    const out = await $`docker compose exec -T sharelatex tlmgr search --global --file /${a}`.quiet().nothrow().text();
+    // Output: "pkg:" lines, each followed by indented matching paths. Prefer an exact file-name match.
+    let current = "";
+    let pkg: string | undefined;
+    for (const line of out.split("\n")) {
+      const head = /^([A-Za-z0-9_.-]+):\s*$/.exec(line);
+      if (head) current = head[1];
+      else if (current && line.trim().endsWith(`/${a}`)) {
+        pkg = current;
+        break;
+      }
+    }
+    if (!pkg) fail(`No TeX Live package provides ${a}.`, `Check the file name; it may come from a package outside TeX Live (upload the file into the project instead).${switchFull}`);
+    resolved[a] = pkg;
+    pkgs.push(pkg);
+  }
+  const res = await $`docker compose exec -T sharelatex tlmgr install ${pkgs}`.quiet().nothrow();
+  if (res.exitCode !== 0) {
+    const tail = (res.stdout.toString() + res.stderr.toString()).trim().split("\n").slice(-5).join("\n");
+    fail(`tlmgr could not install ${pkgs.join(" ")}:\n${tail}`, `Check the package name (bun run texlive <file>.sty finds it from a missing file).${switchFull}`);
+  }
+  const next = `Recompile. To keep it across container recreation, add "${pkgs.join(" ")}" to TEXLIVE_PACKAGES in .env and run bun run up (builds the image locally).${switchFull}`;
+  if (json) return console.log(JSON.stringify({ ok: true, installed: pkgs, resolved, persistent: false, next }));
+  for (const [f, p] of Object.entries(resolved)) console.log(`${f} is in package ${p}`);
+  console.log(`Installed ${pkgs.join(" ")} into the running container only.\nNext step: ${next}`);
+}
+
 const tasks: Record<string, (args: string[]) => Promise<unknown> | unknown> = {
   setup,
   up,
@@ -280,7 +337,7 @@ const tasks: Record<string, (args: string[]) => Promise<unknown> | unknown> = {
   "user:add": userAdd,
   ...backupTasks({ ROOT, ENV, readEnv, setEnv, flag, die, waitReady }),
   reset,
-  texlive: (a) => (a.length ? $`docker compose exec sharelatex tlmgr install ${a}` : die("usage: bun run texlive <package>...")),
+  texlive,
   "mcp:config": mcpConfig,
   "mcp:token": rotateToken,
   "email:setup": emailSetup,

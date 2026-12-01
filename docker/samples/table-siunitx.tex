@@ -1,0 +1,21 @@
+% Results tables: siunitx S columns, booktabs, multirow, threeparttable.
+\documentclass{article}
+\usepackage{booktabs,siunitx,multirow,threeparttable,makecell,array}
+\sisetup{separate-uncertainty}
+\begin{document}
+\begin{table}\centering
+\begin{threeparttable}
+\caption{Results}
+\begin{tabular}{l S[table-format=2.2(2)] S[table-format=3.1]}
+\toprule
+Method & {Accuracy (\%)} & {Time (\si{\second})} \\
+\midrule
+\multirow{2}{*}{Ours} & 91.20(15) & 12.5 \\
+                      & 89.70(20) & 110.0 \\
+Baseline\tnote{a}     & 85.00(30) & 7.3 \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\item[a] Reproduced. \qty{9.81}{\metre\per\second\squared}, \num{1.2e3}.\end{tablenotes}
+\end{threeparttable}
+\end{table}
+\end{document}

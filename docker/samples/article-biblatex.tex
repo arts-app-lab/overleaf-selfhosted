@@ -1,0 +1,38 @@
+% A typical paper or thesis chapter: biblatex + biber and the usual packages.
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern,microtype,geometry,setspace,parskip}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm,physics,cancel,stmaryrd,dsfont}
+\usepackage{graphicx,xcolor,float,wrapfig,placeins}
+\usepackage{caption,subcaption,enumitem,listings,fancyhdr,titlesec,appendix}
+\usepackage{multirow,makecell,threeparttable,tabularx,booktabs,siunitx,adjustbox}
+\usepackage{acronym,xurl,newunicodechar,subfiles,nomencl}
+\usepackage{lipsum,todonotes,soul,ulem,footmisc,comment,etoolbox,xparse}
+\usepackage[version=4]{mhchem}
+\usepackage{tcolorbox}
+\usepackage{algorithm,algpseudocode}
+\usepackage{csquotes}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\addbibresource{refs.bib}
+\usepackage{hyperref}
+\usepackage{cleveref}
+\newtheorem{theorem}{Theorem}
+\begin{document}
+\title{Lean image sample}\author{CI}\maketitle
+\section{Intro}\label{sec:intro}
+As shown by \textcite{knuth1984} and \cite{lamport1994}, see \cref{eq:e,thm:t}.
+\begin{equation}\label{eq:e} \norm{\bm{x}}^2 = \sum_i x_i^2, \quad \ce{H2O}, \quad \mathds{1} \end{equation}
+\begin{theorem}\label{thm:t} \enquote{Quoted.} \hl{highlight} \sout{struck} \end{theorem}
+\begin{tcolorbox} A box. \end{tcolorbox}
+\begin{algorithm}\caption{Loop}\begin{algorithmic}\For{$i=1$ to $n$}\State $s \gets s+i$\EndFor\end{algorithmic}\end{algorithm}
+\begin{lstlisting}[language=Python]
+print("hi")
+\end{lstlisting}
+\begin{enumerate}[label=(\alph*)] \item one \end{enumerate}
+\begin{acronym}\acro{CI}{continuous integration}\end{acronym}
+The \ac{CI} runs this. \url{https://example.com/a/very/long/path}
+\lipsum[1]
+\printbibliography
+\end{document}

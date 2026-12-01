@@ -1,11 +1,19 @@
 name: Image
 
-# Builds the Overleaf + TeX Live image once so setup can pull it instead of
-# spending ~25 minutes installing TeX Live packages on every machine.
+# Builds the Overleaf + TeX Live images once so setup can pull them instead of
+# installing TeX Live packages on every machine. Two variants (docker/texlive/*.txt):
+#   lean  -> :6.3.0, :6.3.0-lean, :latest   (default)
+#   full  -> :6.3.0-full, :latest-full
+# Each is built, docker/samples/*.tex are compiled inside it, then it is pushed.
+# Pull requests build and test lean only. Only main pushes; a manual run on another
+# branch builds and tests both variants without pushing.
 on:
   push:
     branches: [main]
-    paths: [docker/**, .github/workflows/image.yml]
+    paths: [docker/**, scripts/texlive-samples.ts, .github/workflows/image.yml]
+  pull_request:
+    branches: [main]
+    paths: [docker/**, scripts/texlive-samples.ts, .github/workflows/image.yml]
   workflow_dispatch:
 
 permissions:
@@ -14,26 +22,64 @@ permissions:
 
 jobs:
   build:
+    name: Build and test (${{ matrix.variant }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ github.event_name == 'pull_request' && fromJSON('["lean"]') || fromJSON('["lean","full"]') }}
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: {bun-version: 1.4.4}
+      - name: Free disk space for the full image
+        if: matrix.variant == 'full'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - name: Image name and tags
+        id: name
+        run: |
+          ref="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [ "${{ matrix.variant }}" = lean ]; then
+            tags="$ref:6.3.0,$ref:6.3.0-lean,$ref:latest"
+          else
+            tags="$ref:6.3.0-full,$ref:latest-full"
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: docker
+          load: true
+          tags: overleaf-texlive:${{ matrix.variant }}
+          build-args: TEXLIVE_VARIANT=${{ matrix.variant }}
+          cache-from: type=gha,scope=texlive-${{ matrix.variant }}
+          cache-to: type=gha,mode=max,scope=texlive-${{ matrix.variant }}
+      - name: Size and package count
+        run: |
+          img=overleaf-texlive:${{ matrix.variant }}
+          size=$(docker image inspect --format '{{.Size}}' "$img" | numfmt --to=iec)
+          docker pull -q sharelatex/sharelatex:6.3.0 >/dev/null
+          base=$(docker image inspect --format '{{.Size}}' sharelatex/sharelatex:6.3.0 2>/dev/null | numfmt --to=iec || true)
+          pkgs=$(docker run --rm --entrypoint tlmgr "$img" info --list --only-installed --data name | wc -l)
+          echo "${{ matrix.variant }}: $size uncompressed (base ${base:-n/a}), $pkgs TeX Live packages" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compile docker/samples
+        run: bun run test:texlive overleaf-texlive:${{ matrix.variant }}
+      - name: Push
+        if: github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Image name
-        id: name
-        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
+      - if: github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
         with:
           context: docker
           push: true
-          tags: |
-            ${{ steps.name.outputs.ref }}:6.3.0
-            ${{ steps.name.outputs.ref }}:latest
+          tags: ${{ steps.name.outputs.tags }}
+          build-args: TEXLIVE_VARIANT=${{ matrix.variant }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=texlive-${{ matrix.variant }}
