@@ -28,6 +28,9 @@ jobs:
           OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci docker compose config -q
           OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci COMPOSE_PROFILES=hosted docker compose config -q
           OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci docker compose -f docker-compose.yml -f docker/mailpit.ci.yml config -q
+          OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci COMPOSE_PROFILES=hosted,backup docker compose config -q
+      - name: Shellcheck docker/backup/backup.sh
+        run: shellcheck docker/backup/backup.sh
       - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: docker/Dockerfile
@@ -36,6 +39,9 @@ jobs:
       - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: mcp-client/Dockerfile
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: docker/backup/Dockerfile
 
   e2e:
     name: Fresh hosted install, MCP over HTTPS

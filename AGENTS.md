@@ -38,13 +38,32 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 | Add a user | `bun run user:add <email>` |
 | Optional SMTP for invite / password emails | `bun run email:setup --host <h> --port <p> --user <u> --from "Name <addr>"`, then `bun run email:test <addr>`. The user types the password at the prompt, or pipe it with `--password-stdin`; never put it on the command line. README has provider presets. |
 | New admin MCP token (admin/automation clients must update; OAuth users unaffected) | `bun run mcp:token` |
-| Backup / restore | `bun run backup` / `bun run restore backups/<stamp> --yes` |
+| Backup / restore | `bun run backup` / `bun run restore <stamp or path or latest> --yes` |
+| Automatic backups (in Docker, no cron), optional offsite via rclone | `bun run backup:schedule [--every 6h] [--keep 14] [--remote name:path]`; `bun run backup:now`; `bun run backup:list` |
 | Missing LaTeX package (`File 'x.sty' not found`) | `bun run texlive <pkg>` now; add to `TEXLIVE_PACKAGES` in `.env` + `bun run up` to keep |
 | Wipe everything | `bun run reset --yes`, **only when the user explicitly asks** |
 
+## Backups (agent path)
+
+All backup tasks are non-interactive and take `--json`: stdout is then one JSON object, `{"ok":true,...}` or `{"ok":false,"error":...,"next":"<command to run next>"}`, with exit code 1 on failure. Progress goes to stderr.
+
+```sh
+# 1. Turn on automatic backups (every 6h, keep 14). Add --remote <rclone remote>:<path> for offsite;
+#    configure the remote first (README "Backups"); the .env copy is never uploaded.
+bun run backup:schedule --every 6h --keep 14 --json
+# 2. Take one now and get its stamp
+bun run backup:now --json            # {"ok":true,"stamp":"2026-01-01T000000Z","restore":"bun run restore ... --yes"}
+# 3. See what exists, locally and on the remote
+bun run backup:list --json           # {"ok":true,"local":[{"stamp":...,"hasEnv":true}],"remote":[...]|null}
+# 4. Restore (replaces all projects and users: only when the user asks)
+bun run restore <stamp|latest> --yes --json
+# Stop the schedule (keeps existing backups)
+bun run backup:schedule --off --json
+```
+
 ## Working on the code
 
-- `scripts/cli.ts`: every task. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
+- `scripts/cli.ts`: every task (backup/restore logic in `scripts/backup.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
 - `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` + `hosted.ts` = hosted (OAuth per user, or the admin bearer header / `/mcp/<token>`), `oauth/` = the OAuth server, sign-in page and token store (`/data/oauth.json`, per-user cookie jars in `/data/users/<id>/`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
 - `bun run test` runs unit tests and typecheck offline, including `mcp-client/src/cli/oauth-check.ts` (full OAuth flow against a fake Overleaf). CI (`.github/workflows/ci.yml`) also does a full hosted install and drives the MCP over HTTPS.
 - Community Edition compiles are not sandboxed: anyone who can compile has root in the container. Don't open it to untrusted users.

@@ -121,6 +121,27 @@ services:
       - caddy-data:/data
       - caddy-config:/config
 
+  # Scheduled backups (bun run backup:schedule adds the "backup" profile).
+  # Dumps mongo over the network and reads overleaf-data read-only; no host cron.
+  backup:
+    profiles: [backup]
+    build: ./docker/backup
+    image: overleaf-backup:local
+    restart: unless-stopped
+    depends_on:
+      mongo: {condition: service_healthy}
+    # BACKUP_* and RCLONE_CONFIG_<REMOTE>_* settings come from .env.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RCLONE_CONFIG: /config/rclone.conf
+    volumes:
+      - ${BACKUP_DIR:-./backups/scheduled}:/backups
+      - overleaf-data:/data/overleaf:ro
+      - ./.env:/config/env:ro
+      - ${BACKUP_RCLONE_CONFIG:-./docker/backup/empty-rclone.conf}:/config/rclone.conf:ro
+
 volumes:
   overleaf-data:
   mongo-data:
