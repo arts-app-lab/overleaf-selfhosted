@@ -193,14 +193,15 @@ export class OverleafClient {
     const token = readMeta(html, "ol-csrfToken");
     if (token) this.csrf = token;
 
+    // An empty array is a valid answer: a new account has no projects yet.
     const blob = readMetaJson<{ projects?: RawProject[] }>(html, "ol-prefetchedProjectsBlob");
     const projects = blob?.projects ?? readMetaJson<RawProject[]>(html, "ol-projects") ?? undefined;
-    if (projects?.length) {
+    if (Array.isArray(projects)) {
       return projects.map(normalizeProject).filter((p): p is ProjectSummary => p !== null);
     }
 
     const api = await this.sendJson<{ projects?: RawProject[] }>("/api/project", "POST", {});
-    if (api.projects?.length) {
+    if (Array.isArray(api.projects)) {
       return api.projects.map(normalizeProject).filter((p): p is ProjectSummary => p !== null);
     }
 
