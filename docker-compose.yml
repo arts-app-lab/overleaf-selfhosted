@@ -1,0 +1,113 @@
+# Self-hosted Overleaf Community Edition (+ MCP server and HTTPS when hosted).
+# Don't edit values here: `bun run setup` writes them to .env, which compose reads.
+#   local:  everything on 127.0.0.1, MCP over stdio from .mcp.json
+#   hosted: `bun run setup --domain example.com` adds Caddy (HTTPS on 80/443)
+#           in front of Overleaf, plus the MCP server at https://<domain>/mcp
+services:
+  sharelatex:
+    # Prebuilt by .github/workflows/image.yml. Set TEXLIVE_* or OVERLEAF_IMAGE in
+    # .env to build docker/Dockerfile locally instead.
+    image: ${OVERLEAF_IMAGE_NAME:-ghcr.io/arts-app-lab/overleaf-selfhosted}:${OVERLEAF_LOCAL_TAG:-6.3.0}
+    build:
+      context: ./docker
+      args:
+        OVERLEAF_IMAGE: ${OVERLEAF_IMAGE:-sharelatex/sharelatex:6.3.0}
+        TEXLIVE_PACKAGES: ${TEXLIVE_PACKAGES:-}
+        TEXLIVE_SCHEME: ${TEXLIVE_SCHEME:-}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    depends_on:
+      mongo: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${OVERLEAF_PORT:-8600}:80"
+    volumes:
+      - overleaf-data:/var/lib/overleaf
+    environment:
+      OVERLEAF_APP_NAME: ${OVERLEAF_APP_NAME:-Overleaf}
+      OVERLEAF_SITE_URL: ${OVERLEAF_SITE_URL:-http://127.0.0.1:8600}
+      OVERLEAF_INVITE_TOKEN_SECRET: ${OVERLEAF_INVITE_TOKEN_SECRET:?run bun run setup}
+      OVERLEAF_BEHIND_PROXY: ${OVERLEAF_BEHIND_PROXY:-true}
+      OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
+      OVERLEAF_REDIS_HOST: redis
+      REDIS_HOST: redis
+      ENABLED_LINKED_FILE_TYPES: project_file,project_output_file
+      ENABLE_CONVERSIONS: "true"
+      EMAIL_CONFIRMATION_DISABLED: "true"
+      # Compiles are not sandboxed in Community Edition: anyone who can compile
+      # has root-equivalent access inside this container. Keep users trusted.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/status >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: ["--replSet", "overleaf"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: >
+        mongosh --quiet --eval
+        "try { rs.status().ok } catch (e) { rs.initiate({_id:'overleaf',members:[{_id:0,host:'mongo:27017'}]}).ok }"
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mcp:
+    profiles: [hosted]
+    build: ./mcp-client
+    image: overleaf-mcp:local
+    restart: unless-stopped
+    depends_on: [sharelatex]
+    volumes:
+      - mcp-session:/data
+    environment:
+      OVERLEAF_BASE_URL: http://sharelatex
+      OVERLEAF_HOME_DIR: /data
+      OVERLEAF_EMAIL: ${OVERLEAF_EMAIL:-}
+      OVERLEAF_PASSWORD: ${OVERLEAF_PASSWORD:-}
+      MCP_TOKEN: ${MCP_TOKEN:?run bun run setup}
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8765/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  caddy:
+    profiles: [hosted]
+    image: caddy:2.8.4
+    restart: unless-stopped
+    depends_on: [sharelatex, mcp]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      OVERLEAF_DOMAIN: ${OVERLEAF_DOMAIN:-localhost}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  overleaf-data:
+  mongo-data:
+  redis-data:
+  mcp-session:
+  caddy-data:
+  caddy-config:

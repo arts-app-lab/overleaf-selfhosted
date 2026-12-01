@@ -1,0 +1,92 @@
+# Overleaf, self-hosted, with an MCP server
+
+Overleaf Community Edition in Docker, TeX Live that compiles real documents, and an MCP server so Claude (or any MCP client) can list, read, edit, compile and manage projects. Duplicate this repo, run one command, done. Every task is `bun run <task>`.
+
+Needs Docker (Compose v2) and [Bun](https://bun.sh). Nothing else.
+
+## Host it for a group
+
+On a Linux server with Docker, DNS for your domain pointing at it, and ports 80/443 open:
+
+```bash
+bun run setup --domain overleaf.example.com
+```
+
+That starts Overleaf, Mongo and Redis, Caddy with an automatic Let's Encrypt certificate, and the MCP server at `https://overleaf.example.com/mcp`. It creates the admin account and prints the MCP URL, the token, and the line each person pastes into Claude Code:
+
+```bash
+claude mcp add --transport http overleaf https://overleaf.example.com/mcp --header "Authorization: Bearer <token>"
+```
+
+To add it to **Claude (claude.ai, Desktop, mobile)** as a connector: Settings → Connectors → Add custom connector, URL `https://overleaf.example.com/mcp/<token>`. `bun run mcp:config` prints both forms again any time.
+
+Add people with `bun run user:add someone@example.com`; it prints a link where they set their password (no mail server needed).
+
+**Using an AI agent to set this up?** Open Claude Code (or another agent) in the repo and say "set this up". [AGENTS.md](AGENTS.md) has its instructions.
+
+## Run it just for yourself
+
+```bash
+bun run setup
+```
+
+Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve the `overleaf` MCP server from `.mcp.json` (it runs over stdio with `bun`).
+
+## Tasks
+
+| Task | Command |
+| --- | --- |
+| First install (local, or `--domain d` to host; `--email`, `--port` optional) | `bun run setup` |
+| Start / apply `.env` changes | `bun run up` |
+| Stop | `bun run down` |
+| Containers and MCP connection details | `bun run status` |
+| Logs (all, or one service: `bun run logs sharelatex`) | `bun run logs` |
+| Add a user, get their set-password link | `bun run user:add a@b.com` |
+| MCP config to hand out / new token | `bun run mcp:config` / `bun run mcp:token` |
+| Backup to `backups/<stamp>/` | `bun run backup` |
+| Restore | `bun run restore backups/<stamp> --yes` |
+| Wipe all projects and users | `bun run reset --yes` |
+| Install a TeX package now | `bun run texlive <pkg>` |
+| Tests (unit) / full hosted install check | `bun run test` / `bun run test:e2e` |
+
+## How fast is setup
+
+The Overleaf + TeX Live image is prebuilt by CI (`.github/workflows/image.yml`) and pulled, so setup time is your download speed; restarts take seconds. If the pull fails, setup builds the image locally, which takes about 25 minutes (TeX Live installs ~3,600 small packages). If you duplicate the repo under another owner, run the Image workflow once and set `OVERLEAF_IMAGE_NAME=ghcr.io/<you>/<repo>` in `.env`.
+
+## What is in `.env`
+
+Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only), `MCP_TOKEN`, and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG`, `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally).
+
+## The MCP server
+
+Tools: status, list/select/create/rename/delete/download projects, invite collaborators, list/read/grep/write/edit/delete files, read images, history, diff, restore, compile and compile log, reference check, word count, AI and plagiarism checks. Details in [mcp-client/README.md](mcp-client/README.md).
+
+It signs in as the admin with the password from `.env` and renews its own session. Hosted, every token holder acts as that one account and shares its "selected project". Locally it runs over stdio; hosted it runs as the `mcp` container (`mcp-client/src/http.ts`) behind Caddy, and every request needs `Authorization: Bearer $MCP_TOKEN`.
+
+## TeX Live
+
+The upstream image ships TeX Live's minimal scheme: roughly 150 packages, enough for a blank `article` and little else. `docker/Dockerfile` installs these collections on top: `latexrecommended`, `latexextra`, `fontsrecommended`, `bibtexextra` (biblatex and biber), `mathscience` (siunitx, physics), `pictures` (TikZ, pgfplots), `publishers` (IEEEtran, acmart, elsarticle, revtex) and `langenglish`. That covers most papers, theses and Beamer slides.
+
+- **Need one more package now:** `bun run texlive algorithm2e minted`. This installs into the running container and is lost on the next rebuild.
+- **Keep it permanently:** add the package to `TEXLIVE_PACKAGES` in `.env` (space separated, this replaces the default list, so start from the list in `docker/Dockerfile`) and run `bun run up`. Any `TEXLIVE_*` or `OVERLEAF_IMAGE` setting makes `bun run up` build locally (about 25 minutes) instead of pulling, and the package survives restarts, pulls and reboots.
+- **Everything:** set `TEXLIVE_SCHEME=scheme-full` in `.env` and rerun `bun run up`. Expect several GB and a long build.
+
+A compile that fails with `File 'something.sty' not found` is this, not a bug in the document.
+
+## Security
+
+Community Edition runs LaTeX compiles without a sandbox. Anyone who can compile a project has full access inside the `sharelatex` container, including the data volume and the network. Locally every port binds to 127.0.0.1. Hosted mode puts Caddy (HTTPS) in front, but Overleaf accounts are still the only gate, so host it for people you trust and read upstream's note on [Sandboxed Compiles](https://docs.overleaf.com/on-premises/configuration/overleaf-toolkit/server-pro-only-configuration/sandboxed-compiles) before you consider it.
+
+`.env` holds the admin password and `MCP_TOKEN`; anyone with the token acts as the admin through the MCP server. Rotate it with `bun run mcp:token`. `.session/session.json` holds a live session cookie. Both are gitignored and written with owner-only permissions.
+
+## Layout
+
+- `package.json` / `scripts/cli.ts`: every `bun run` task. `scripts/e2e.ts`: the hosted install check CI runs.
+- `docker-compose.yml`: Overleaf (6.3.0 + TeX Live), Mongo replica set, Redis; plus `mcp` and `caddy` under the `hosted` profile. Data lives in named volumes.
+- `docker/Dockerfile`: TeX Live collections on the upstream image. `docker/Caddyfile`: HTTPS and `/mcp` routing.
+- `mcp-client/`: the MCP server (fork of [overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp)), run from TypeScript source by bun.
+- `server/`: optional submodule of overleaf/overleaf for reading server code; not used at runtime.
+
+## License
+
+Root files are MIT (see [LICENSE](LICENSE)). `mcp-client/` is MIT, forked from MarvelCollin/overleaf-claude-mcp. `server/` is Overleaf's AGPL-3.0 source. The official Overleaf image has its own terms.

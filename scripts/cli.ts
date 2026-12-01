@@ -1,0 +1,286 @@
+// Every operation on this stack, behind `bun run <task>`. See README for the list.
+import { $ } from "bun";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+const ROOT = join(import.meta.dir, "..");
+process.chdir(ROOT);
+const ENV = join(ROOT, ".env");
+$.cwd(ROOT);
+
+// ---------- .env ----------
+function readEnv(): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!existsSync(ENV)) return out;
+  for (const line of readFileSync(ENV, "utf8").split("\n")) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
+    if (m) out[m[1]] = m[2];
+  }
+  return out;
+}
+function setEnv(values: Record<string, string | undefined>): Record<string, string> {
+  let text = existsSync(ENV) ? readFileSync(ENV, "utf8") : "";
+  for (const [k, v] of Object.entries(values)) {
+    const re = new RegExp(`^${k}=.*\\n?`, "m");
+    text = text.replace(re, "");
+    if (v !== undefined) text = text.replace(/\n*$/, "\n") + `${k}=${v}\n`;
+  }
+  writeFileSync(ENV, text.replace(/^\n+/, ""), { mode: 0o600 });
+  return readEnv();
+}
+const secret = (n = 24) => randomBytes(n).toString("base64url");
+
+function flag(args: string[], name: string): string | undefined {
+  const i = args.indexOf(`--${name}`);
+  if (i === -1) return undefined;
+  const v = args[i + 1];
+  if (!v || v.startsWith("--")) die(`--${name} needs a value`);
+  return v;
+}
+function die(msg: string): never {
+  console.error(msg);
+  process.exit(1);
+}
+
+const localUrl = (env = readEnv()) => `http://127.0.0.1:${env.OVERLEAF_PORT ?? "8600"}`;
+const hosted = (env = readEnv()) => Boolean(env.OVERLEAF_DOMAIN);
+
+// ---------- HTTP helpers for Overleaf's own forms ----------
+class Jar {
+  cookies = new Map<string, string>();
+  take(res: Response) {
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(";");
+      const i = pair.indexOf("=");
+      this.cookies.set(pair.slice(0, i), pair.slice(i + 1));
+    }
+  }
+  header() {
+    return [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+  }
+  async get(url: string) {
+    const res = await fetch(url, { headers: { cookie: this.header() }, redirect: "manual" });
+    this.take(res);
+    return res;
+  }
+  async post(url: string, body: unknown, csrf: string) {
+    const res = await fetch(url, {
+      method: "POST",
+      redirect: "manual",
+      headers: { cookie: this.header(), "content-type": "application/json", "x-csrf-token": csrf },
+      body: JSON.stringify(body),
+    });
+    this.take(res);
+    return res;
+  }
+}
+async function csrf(jar: Jar, url: string): Promise<string> {
+  const html = await (await jar.get(url)).text();
+  const m = /ol-csrfToken" content="([^"]+)"/.exec(html);
+  if (!m) die(`No CSRF token at ${url}; is Overleaf up? (bun run status)`);
+  return m[1];
+}
+async function adminSession(): Promise<{ jar: Jar; token: string; base: string }> {
+  const env = readEnv();
+  if (!env.OVERLEAF_EMAIL || !env.OVERLEAF_PASSWORD) die("No admin in .env yet. Run: bun run setup");
+  const base = localUrl(env);
+  const jar = new Jar();
+  const token = await csrf(jar, `${base}/login`);
+  const res = await jar.post(`${base}/login`, { email: env.OVERLEAF_EMAIL, password: env.OVERLEAF_PASSWORD, _csrf: token }, token);
+  if (res.status >= 400) die(`Admin login failed (HTTP ${res.status}). Check OVERLEAF_EMAIL/OVERLEAF_PASSWORD in .env.`);
+  return { jar, token: await csrf(jar, `${base}/project`), base };
+}
+
+// ---------- tasks ----------
+async function waitReady() {
+  const url = `${localUrl()}/status`;
+  process.stdout.write("Waiting for Overleaf");
+  for (let i = 0; i < 300; i++) {
+    try {
+      if ((await fetch(url)).ok) return console.log(` ready: ${localUrl()}`);
+    } catch {}
+    process.stdout.write(".");
+    await Bun.sleep(2000);
+  }
+  die(" timed out. See: bun run logs");
+}
+
+async function up() {
+  const env = readEnv();
+  if (!env.OVERLEAF_INVITE_TOKEN_SECRET) die("No .env yet. Run: bun run setup");
+  const custom = env.TEXLIVE_PACKAGES || env.TEXLIVE_SCHEME || env.OVERLEAF_IMAGE;
+  if (custom) {
+    console.log("Custom TeX Live or base image in .env: building the image locally (slow).");
+    await $`docker compose build sharelatex`;
+  } else {
+    const img = (await $`docker compose config --images sharelatex`.text()).trim();
+    const pulled = await $`docker compose pull --quiet sharelatex`.nothrow();
+    if (pulled.exitCode !== 0) {
+      const have = await $`docker image inspect ${img}`.quiet().nothrow();
+      if (have.exitCode === 0) console.log(`Could not pull ${img}; using the local copy.`);
+      else {
+        console.log(`Could not pull ${img} . Building locally (slow).`);
+        await $`docker compose build sharelatex`;
+      }
+    }
+  }
+  await $`docker compose up -d --remove-orphans`;
+  await waitReady();
+}
+
+async function createAdmin(email?: string) {
+  const env = readEnv();
+  if (env.OVERLEAF_EMAIL && env.OVERLEAF_PASSWORD) return console.log(`Admin: ${env.OVERLEAF_EMAIL} (password in .env)`);
+  const base = localUrl(env);
+  const jar = new Jar();
+  const token = await csrf(jar, `${base}/launchpad`);
+  const address = email ?? env.OVERLEAF_ADMIN_EMAIL ?? "admin@overleaf.example";
+  const password = secret(18);
+  const res = await jar.post(`${base}/launchpad/register_admin`, { email: address, password }, token);
+  if (res.status !== 200) {
+    die(`register_admin failed (HTTP ${res.status}). An admin exists already: put OVERLEAF_EMAIL and OVERLEAF_PASSWORD in .env, or bun run reset.`);
+  }
+  setEnv({ OVERLEAF_EMAIL: address, OVERLEAF_PASSWORD: password });
+  console.log(`Admin created: ${address} (password in .env)`);
+}
+
+function mcpConfig() {
+  const env = readEnv();
+  if (hosted(env)) {
+    const url = `https://${env.OVERLEAF_DOMAIN}/mcp`;
+    console.log(`
+MCP server (anyone with the token acts as the Overleaf admin; rotate with bun run mcp:token)
+
+  Claude Code:
+    claude mcp add --transport http overleaf ${url} --header "Authorization: Bearer ${env.MCP_TOKEN}"
+
+  Claude (claude.ai, Desktop, mobile) -> Settings -> Connectors -> Add custom connector:
+    Name: Overleaf
+    URL:  ${url}/${env.MCP_TOKEN}
+    (the token is in the URL, so treat the URL as a password)
+
+  Any other MCP client: streamable HTTP at ${url}, header Authorization: Bearer ${env.MCP_TOKEN}
+`);
+  } else {
+    const desktop = {
+      mcpServers: { overleaf: { command: Bun.which("bun") ?? "bun", args: [join(ROOT, "mcp-client/src/index.ts")], env: { OVERLEAF_HOME_DIR: join(ROOT, ".session"), OVERLEAF_BASE_URL: localUrl(env), OVERLEAF_EMAIL: env.OVERLEAF_EMAIL ?? "", OVERLEAF_PASSWORD: "<from .env>" } } },
+    };
+    console.log(`
+MCP server (local, stdio)
+
+  Claude Code in this folder: approve "overleaf" from .mcp.json. Anywhere else:
+    claude mcp add overleaf --scope user -e OVERLEAF_HOME_DIR=${join(ROOT, ".session")} -- bun ${join(ROOT, "mcp-client/src/index.ts")}
+    (run it from this folder once so it reads .env, or add -e OVERLEAF_EMAIL/-e OVERLEAF_PASSWORD)
+
+  Claude Desktop (claude_desktop_config.json):
+${JSON.stringify(desktop, null, 2).replace(/^/gm, "    ")}
+
+  claude.ai connectors need a public HTTPS URL: host it with bun run setup --domain <your domain>.
+`);
+  }
+}
+
+async function setup(args: string[]) {
+  const domain = flag(args, "domain");
+  const email = flag(args, "email");
+  const port = flag(args, "port");
+  const env = readEnv();
+  const next: Record<string, string | undefined> = {
+    OVERLEAF_INVITE_TOKEN_SECRET: env.OVERLEAF_INVITE_TOKEN_SECRET ?? secret(32),
+    OVERLEAF_PORT: port ?? env.OVERLEAF_PORT ?? "8600",
+    MCP_TOKEN: env.MCP_TOKEN ?? secret(32),
+  };
+  const d = domain ?? env.OVERLEAF_DOMAIN;
+  if (d) {
+    next.OVERLEAF_DOMAIN = d;
+    next.OVERLEAF_SITE_URL = `https://${d}`;
+    next.COMPOSE_PROFILES = "hosted";
+  } else {
+    next.OVERLEAF_SITE_URL = env.OVERLEAF_SITE_URL ?? `http://127.0.0.1:${next.OVERLEAF_PORT}`;
+  }
+  setEnv(next);
+  // Local MCP (stdio via .mcp.json) runs from source with bun; install its deps alongside the stack start.
+  const deps = $`bun install --cwd mcp-client --frozen-lockfile`.quiet().nothrow();
+  await up();
+  await createAdmin(email);
+  const d2 = await deps;
+  if (d2.exitCode !== 0) die(`Installing MCP dependencies failed:\n${d2.stderr}`);
+  if (hosted()) await $`docker compose up -d mcp caddy`;
+  console.log(`\nOverleaf: ${hosted() ? `https://${readEnv().OVERLEAF_DOMAIN}` : localUrl()}  (admin login in .env)`);
+  mcpConfig();
+}
+
+async function userAdd(args: string[]) {
+  const email = args[0];
+  if (!email?.includes("@")) die("usage: bun run user:add someone@example.com");
+  const { jar, token, base } = await adminSession();
+  const res = await jar.post(`${base}/admin/register`, { email }, token);
+  if (!res.ok) die(`Could not create ${email} (HTTP ${res.status}): ${await res.text()}`);
+  const body = (await res.json()) as { setNewPasswordUrl?: string };
+  console.log(`Created ${email}. Send them this link to set a password:\n  ${body.setNewPasswordUrl ?? "(no link returned)"}`);
+}
+
+async function backup() {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "").slice(0, 15) + "Z";
+  const dir = join(ROOT, "backups", stamp);
+  mkdirSync(dir, { recursive: true });
+  await $`docker compose exec -T mongo mongodump --quiet --archive --gzip --db sharelatex > ${join(dir, "mongo.archive.gz")}`;
+  await $`docker compose exec -T sharelatex tar czf - -C /var/lib/overleaf . > ${join(dir, "sharelatex-data.tgz")}`;
+  writeFileSync(join(dir, "env"), readFileSync(ENV), { mode: 0o600 });
+  console.log(`Backup written to backups/${stamp}. Restore with: bun run restore backups/${stamp}`);
+}
+
+async function restore(args: string[]) {
+  const dir = args[0];
+  if (!dir || !existsSync(join(dir, "mongo.archive.gz"))) die("usage: bun run restore backups/<stamp>");
+  if (!args.includes("--yes")) die(`This replaces every project and user with the backup. Re-run with --yes:\n  bun run restore ${dir} --yes`);
+  await $`docker compose exec -T mongo mongorestore --quiet --archive --gzip --drop < ${join(dir, "mongo.archive.gz")}`;
+  await $`docker compose exec -T sharelatex tar xzf - -C /var/lib/overleaf < ${join(dir, "sharelatex-data.tgz")}`;
+  await $`docker compose restart sharelatex`;
+  await waitReady();
+  console.log("Restored. If the admin password differs, copy OVERLEAF_EMAIL/OVERLEAF_PASSWORD from the backup's env file.");
+}
+
+async function reset(args: string[]) {
+  if (!args.includes("--yes")) die("This deletes every project and user. Re-run with: bun run reset --yes");
+  await $`docker compose down -v --remove-orphans`;
+  rmSync(join(ROOT, ".session"), { recursive: true, force: true });
+  setEnv({ OVERLEAF_EMAIL: undefined, OVERLEAF_PASSWORD: undefined });
+  console.log("Reset. Run bun run setup to start again.");
+}
+
+async function rotateToken() {
+  setEnv({ MCP_TOKEN: secret(32) });
+  if (hosted()) await $`docker compose up -d mcp`;
+  console.log("New MCP token. Everyone needs the new value:");
+  mcpConfig();
+}
+
+const tasks: Record<string, (args: string[]) => Promise<unknown> | unknown> = {
+  setup,
+  up,
+  down: () => $`docker compose down`,
+  logs: (a) => $`docker compose logs -f --tail=200 ${a}`,
+  status: async () => {
+    await $`docker compose ps`;
+    mcpConfig();
+  },
+  "user:add": userAdd,
+  backup,
+  restore,
+  reset,
+  texlive: (a) => (a.length ? $`docker compose exec sharelatex tlmgr install ${a}` : die("usage: bun run texlive <package>...")),
+  "mcp:config": mcpConfig,
+  "mcp:token": rotateToken,
+};
+
+const [name, ...rest] = process.argv.slice(2);
+const task = tasks[name ?? ""];
+if (!task) die(`usage: bun run <${Object.keys(tasks).join("|")}>`);
+try {
+  await task(rest);
+} catch (err) {
+  const e = err as { stderr?: Buffer; message?: string };
+  die(e.stderr?.toString().trim() || e.message || String(err));
+}

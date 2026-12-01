@@ -1,0 +1,13 @@
+# HTTPS in front of Overleaf and the MCP server. Caddy gets a Let's Encrypt
+# certificate for OVERLEAF_DOMAIN automatically (DNS must point here, 80/443 open).
+{$OVERLEAF_DOMAIN} {
+	encode gzip
+	handle /mcp* {
+		reverse_proxy mcp:8765 {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy sharelatex:80
+	}
+}

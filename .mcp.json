@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "overleaf": {
+      "command": "bun",
+      "args": ["mcp-client/src/index.ts"],
+      "env": {
+        "OVERLEAF_HOME_DIR": ".session"
+      }
+    }
+  }
+}

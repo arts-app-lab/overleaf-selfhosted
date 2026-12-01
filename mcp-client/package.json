@@ -1,0 +1,66 @@
+{
+  "name": "overleaf-mcp-selfhosted",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server for a self-hosted Overleaf Community Edition: read, edit, compile, history and project management, signed in with the admin password. Fork of overleaf-claude-mcp.",
+  "license": "MIT",
+  "author": "MarvelCollin",
+  "contributors": [
+    "Arthur Dzieniszewski"
+  ],
+  "homepage": "https://github.com/arts-app-lab/overleaf-selfhosted#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arts-app-lab/overleaf-selfhosted.git",
+    "directory": "mcp-client"
+  },
+  "bugs": {
+    "url": "https://github.com/arts-app-lab/overleaf-selfhosted/issues"
+  },
+  "keywords": [
+    "mcp",
+    "modelcontextprotocol",
+    "claude",
+    "overleaf",
+    "latex",
+    "tex",
+    "automation",
+    "ai",
+    "typescript"
+  ],
+  "scripts": {
+    "setup": "bun src/cli/setup.ts",
+    "agent-setup": "bun src/cli/agent-setup.ts",
+    "login": "bun src/auth/login.ts",
+    "login:browser": "bun src/auth/import-browser.ts",
+    "login:password": "bun src/auth/password.ts",
+    "login:paste": "bun src/auth/paste.ts",
+    "read": "bun src/cli/read.ts",
+    "recon": "bun src/cli/recon.ts",
+    "smoke": "bun src/cli/smoke.ts",
+    "mcp-check": "bun src/cli/mcp-check.ts",
+    "test": "bun src/cli/parser-check.ts && bun src/cli/detect-check.ts",
+    "feature-check": "bun src/cli/feature-check.ts",
+    "start": "bun src/index.ts",
+    "detect": "bun src/cli/detect.ts",
+    "detect:setup": "playwright install chromium",
+    "detect-live": "bun src/cli/detect-live.ts",
+    "live-check": "bun scripts/live-check.mjs",
+    "typecheck": "tsc --noEmit",
+    "start:http": "bun src/http.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "adm-zip": "^0.6.0",
+    "playwright": "^1.62.1",
+    "ws": "^8.21.3",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.8",
+    "@types/node": "^26.2.0",
+    "@types/ws": "^8.18.1",
+    "typescript": "^7.0.2"
+  }
+}

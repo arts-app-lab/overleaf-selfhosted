@@ -1,0 +1,8 @@
+node_modules/
+.env
+.session/
+session.json
+storageState.json
+*.cookies.json
+*.log
+backups/

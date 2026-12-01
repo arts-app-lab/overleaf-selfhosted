@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  mcp:
+    name: MCP server (unit, typecheck, startup)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: {bun-version: 1.4.4}
+      - run: bun install --frozen-lockfile && bun install --cwd mcp-client --frozen-lockfile
+      - run: bun run test
+      - run: bun mcp-client/scripts/verify-startup.mjs
+
+  lint:
+    name: Compose, Dockerfiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate docker-compose.yml (local and hosted)
+        run: |
+          OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci docker compose config -q
+          OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci COMPOSE_PROFILES=hosted docker compose config -q
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: docker/Dockerfile
+          # DL3006: the base image tag comes from a build arg (pinned to 6.3.0 by default)
+          ignore: DL3003,DL3006,DL3008,SC2086
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: mcp-client/Dockerfile
+
+  e2e:
+    name: Fresh hosted install, MCP over HTTPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: {bun-version: 1.4.4}
+      - run: bun install --frozen-lockfile
+      # Upstream image (minimal TeX Live) so CI doesn't wait on the TeX Live build;
+      # the test document only needs article.
+      - run: echo "OVERLEAF_IMAGE_NAME=sharelatex/sharelatex" > .env
+      - run: bun run setup --domain localhost
+      - run: bun run test:e2e
+      - if: failure()
+        run: docker compose logs --tail=150

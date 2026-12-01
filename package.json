@@ -1,0 +1,27 @@
+{
+  "name": "overleaf-selfhosted",
+  "private": true,
+  "type": "module",
+  "description": "Self-hosted Overleaf Community Edition with an MCP server. Everything is `bun run <task>`.",
+  "scripts": {
+    "setup": "bun scripts/cli.ts setup",
+    "up": "bun scripts/cli.ts up",
+    "down": "bun scripts/cli.ts down",
+    "status": "bun scripts/cli.ts status",
+    "logs": "bun scripts/cli.ts logs",
+    "user:add": "bun scripts/cli.ts user:add",
+    "backup": "bun scripts/cli.ts backup",
+    "restore": "bun scripts/cli.ts restore",
+    "reset": "bun scripts/cli.ts reset",
+    "texlive": "bun scripts/cli.ts texlive",
+    "mcp": "bun mcp-client/src/index.ts",
+    "mcp:config": "bun scripts/cli.ts mcp:config",
+    "mcp:token": "bun scripts/cli.ts mcp:token",
+    "test": "cd mcp-client && bun run test && bun run typecheck",
+    "test:e2e": "bun scripts/e2e.ts"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@types/bun": "1.3.4"
+  }
+}

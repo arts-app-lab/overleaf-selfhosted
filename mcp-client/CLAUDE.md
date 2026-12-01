@@ -1,0 +1,1 @@
+This is the MCP server for the self-hosted Overleaf in the parent folder. See [AGENTS.md](AGENTS.md) for how authentication works here (admin password from the root `.env`, not a browser cookie) and how to verify a change. Build with `npm run build`; `npm test` is offline and safe to run any time.
