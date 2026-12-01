@@ -182,6 +182,11 @@ try {
   const adminProj = `e2e-admin-${Date.now()}`;
   const secondProj = `e2e-user-${Date.now()}`;
   const a = await admin.callAs("overleaf_create_project", { name: adminProj });
+  // A brand-new account has no projects: status and list must say so, not fail.
+  const fresh = await second.callAs("overleaf_status", {});
+  check("new user with no projects: status connects", fresh.ok && /connection: OK, 0 project/.test(fresh.text), fresh.text);
+  const freshList = await second.callAs("overleaf_list_projects", {});
+  check("new user with no projects: list succeeds", freshList.ok, freshList.text);
   const b = await second.callAs("overleaf_create_project", { name: secondProj });
   check("each user creates a project over OAuth", a.ok && b.ok, `${a.text} | ${b.text}`);
   const la = await admin.callAs("overleaf_list_projects");
