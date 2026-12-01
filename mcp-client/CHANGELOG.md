@@ -13,6 +13,12 @@ This copy lives in [arts-app-lab/overleaf-selfhosted](https://github.com/arts-ap
 * `overleaf_create_project`, `overleaf_rename_project`, `overleaf_delete_project` (trash by default, `permanent: true` to delete, both behind `confirm: true`), `overleaf_download_project` (zip to disk) and `overleaf_invite_collaborator`
 * `overleaf.sid`, the cookie name Community Edition uses, is recognised as a session cookie
 
+### Removed
+
+* The AI-detection and plagiarism tools (`overleaf_ai_detect`, `overleaf_plagiarism_check`, `overleaf_detectors`), `src/detect/`, the `detect`, `detect:setup` and `detect-live` scripts and their settings (`OVERLEAF_DETECT_*`, `SAPLING_API_KEY`, `GPTZERO_API_KEY`). They scraped third-party sites, which is a terms-of-service risk for a public repository
+* The browser login flows (`npm run login`, `login:browser`, `src/auth/login.ts`, `import-browser.ts`, `browsers.ts`), which only served overleaf.com. Password login and `login:paste` remain, and setup now asks for a pasted cookie when no session works
+* The `playwright` dependency, which nothing else used
+
 ### Changed
 
 * Package renamed to `overleaf-mcp-selfhosted` and marked private: this fork is not published to npm, and the upstream release workflow was removed

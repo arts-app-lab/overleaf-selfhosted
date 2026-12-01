@@ -1,9 +1,6 @@
 import readline from "node:readline/promises";
 import { BASE_URL, SESSION_FILE } from "../config.js";
-import { captureSession } from "../auth/login.js";
-import { importBrowserSession } from "../auth/import-browser.js";
 import { parseCookieInput, saveAndVerify } from "../auth/paste.js";
-import { hasDisplay } from "../auth/browsers.js";
 import {
   ENTRY,
   REGISTER_COMMAND,
@@ -55,9 +52,8 @@ async function installAndBuild(): Promise<void> {
   ok(ENTRY);
 }
 
-async function acquireWithoutDisplay(): Promise<void> {
-  ok("this machine has no graphical display, so no login window can open");
-  ok("paste your Overleaf session cookie instead:");
+async function acquireFromPaste(): Promise<void> {
+  ok("no working session; paste your Overleaf session cookie:");
   process.stdout.write(`\n${PASTE_HELP}\n`);
 
   if (process.stdin.isTTY) {
@@ -73,34 +69,13 @@ async function acquireWithoutDisplay(): Promise<void> {
   }
 }
 
-async function acquireWithDisplay(): Promise<void> {
-  let imported = false;
-  if (await confirm("      No session yet. Reuse the Overleaf login from your everyday browser?")) {
-    ok("that browser must be fully closed for this to work");
-    try {
-      const count = await importBrowserSession(undefined, true);
-      imported = await sessionWorks();
-      ok(imported ? `imported ${count} cookies from your browser` : "import produced an unusable session");
-    } catch (err) {
-      ok(err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  if (imported) return;
-
-  ok("opening your default browser so you can sign in");
-  const count = await captureSession();
-  ok(`saved ${count} cookies to ${SESSION_FILE}`);
-  if (!(await sessionWorks())) throw new Error("Saved a session but Overleaf still refused it.");
-}
-
 async function acquireSession(): Promise<void> {
   step(3, "Checking your Overleaf session");
   if (await sessionWorks()) {
     ok(`existing session at ${SESSION_FILE} still works`);
     return;
   }
-  await (hasDisplay() ? acquireWithDisplay() : acquireWithoutDisplay());
+  await acquireFromPaste();
 }
 
 async function verifyAgainstOverleaf(): Promise<void> {

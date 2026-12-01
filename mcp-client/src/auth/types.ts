@@ -11,9 +11,3 @@ export interface StoredSession {
   baseUrl: string;
   cookies: StoredCookie[];
 }
-
-export interface InstalledBrowser {
-  name: string;
-  executable: string;
-  userDataDir: string;
-}

@@ -91,7 +91,7 @@ export class AppContext {
       throw new AuthError(
         `No Overleaf session at ${this.session.filePath}. ` +
           `For a self-hosted instance set OVERLEAF_EMAIL and OVERLEAF_PASSWORD in .env and the server signs in by itself. ` +
-          `Otherwise call overleaf_set_session with a fresh session cookie, or run "npm run login".`,
+          `Otherwise call overleaf_set_session with a fresh session cookie, or run "npm run login:paste".`,
       );
     }
     this.sessionLoaded = true;

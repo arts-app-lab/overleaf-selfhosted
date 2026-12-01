@@ -1,8 +1,5 @@
 import path from "node:path";
 import { BASE_URL, SESSION_FILE } from "../config.js";
-import { findBrowser, hasDisplay } from "../auth/browsers.js";
-import { importBrowserSession } from "../auth/import-browser.js";
-import { captureSession } from "../auth/login.js";
 import { parseCookieInput, saveAndVerify } from "../auth/paste.js";
 import {
   ENTRY,
@@ -17,8 +14,6 @@ import {
   runQuiet,
   sessionWorks,
 } from "./shared.js";
-
-const ALLOW_BROWSER = !process.argv.includes("--no-browser");
 
 const COOKIE_INSTRUCTIONS = `Ask the user for their Overleaf session cookie, once, using these words:
 
@@ -64,31 +59,6 @@ async function acquireSessionFromCookie(cookie: string): Promise<void> {
   }
 }
 
-async function acquireSessionFromBrowser(): Promise<boolean> {
-  const browser = findBrowser();
-  if (browser) {
-    log("ok", `found ${browser.name} as the default browser`);
-    try {
-      await importBrowserSession(undefined, true);
-      if (await sessionWorks()) {
-        log("ok", `reused the Overleaf login from ${browser.name}`);
-        return true;
-      }
-    } catch (err) {
-      log("warn", err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  log("warn", "could not reuse an existing login, opening a sign in window");
-  try {
-    await captureSession();
-    return await sessionWorks();
-  } catch (err) {
-    log("fail", err instanceof Error ? err.message : String(err));
-    return false;
-  }
-}
-
 async function acquireSession(): Promise<void> {
   if (await sessionWorks()) {
     log("ok", "existing Overleaf session works");
@@ -101,12 +71,7 @@ async function acquireSession(): Promise<void> {
     return;
   }
 
-  if (!hasDisplay() || !ALLOW_BROWSER) {
-    log("warn", "no graphical display, so no login window can open here");
-    finish("NEED_COOKIE", COOKIE_INSTRUCTIONS, 2);
-  }
-
-  if (!(await acquireSessionFromBrowser())) finish("NEED_COOKIE", COOKIE_INSTRUCTIONS, 2);
+  finish("NEED_COOKIE", COOKIE_INSTRUCTIONS, 2);
 }
 
 async function verifyAgainstOverleaf(): Promise<void> {

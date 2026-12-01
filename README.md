@@ -81,7 +81,7 @@ Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRE
 
 ## The MCP server
 
-Tools: status, list/select/create/rename/delete/download projects, invite collaborators, list/read/grep/write/edit/delete files, read images, history, diff, restore, compile and compile log, reference check, word count, AI and plagiarism checks. Details in [mcp-client/README.md](mcp-client/README.md).
+Tools: status, list/select/create/rename/delete/download projects, invite collaborators, list/read/grep/write/edit/delete files, read images, history, diff, restore, compile and compile log, reference check, word count. Details in [mcp-client/README.md](mcp-client/README.md).
 
 It signs in as the admin with the password from `.env` and renews its own session. Hosted, every token holder acts as that one account and shares its "selected project". Locally it runs over stdio; hosted it runs as the `mcp` container (`mcp-client/src/http.ts`) behind Caddy, and every request needs `Authorization: Bearer $MCP_TOKEN`.
 

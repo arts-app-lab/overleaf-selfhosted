@@ -6,7 +6,7 @@
 
 > **This is a fork.** It is the MCP server for the self-hosted Overleaf Community Edition in the [parent folder](../README.md), based on [MarvelCollin/overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp). It signs in with the local admin email and password instead of a browser cookie, renews its own session, and adds project management tools. It is not published to npm. Everything in the upstream tutorial about overleaf.com, cookies and `npx` still works but is not the normal path here; see [Self-hosted use](#self-hosted-use) first.
 
-Connect Claude to your Overleaf account. Claude can list your projects, pick one, read the LaTeX and the figures, edit files, compile, and pull the PDF back. It can also run your writing through free AI content detectors and check it for plagiarism, and tell you which sentence, in which file, on which line, was flagged.
+Connect Claude to your Overleaf account. Claude can list your projects, pick one, read the LaTeX and the figures, edit files, compile, and pull the PDF back.
 
 Overleaf has no public API on the free tier: the Git bridge and Dropbox sync are Premium features. So this server speaks the same internal HTTP and socket endpoints the Overleaf web app uses, authenticated with a browser session you create once. Every endpoint was read out of Overleaf's own JavaScript bundle and then exercised against a live account. See [Verified endpoints](#verified-endpoints).
 
@@ -65,7 +65,7 @@ Setup runs five steps and prints each one:
 
 1. Installs dependencies
 2. Builds to `dist/`
-3. Checks for a working Overleaf session. If there isn't one, a browser window opens on the Overleaf login page
+3. Checks for a working Overleaf session. If there isn't one, it asks you to paste a session cookie
 4. Reads one of your real projects back, to prove the connection works
 5. Offers to register the server with Claude Code
 
@@ -73,9 +73,7 @@ Setup runs five steps and prints each one:
 
 ### Step 2: Get a session
 
-Setup offers three ways, and picks based on your machine.
-
-**No graphical display**, such as SSH, Docker, a remote sandbox or CI? Setup detects that and asks you to paste a cookie instead of trying to open a window:
+On a self-hosted instance with `OVERLEAF_EMAIL` and `OVERLEAF_PASSWORD` set, the server signs in by itself and you can skip this. Otherwise setup asks you to paste a session cookie:
 
 ```bash
 OVERLEAF_SESSION_COOKIE="paste_the_value_here" npm run login:paste
@@ -83,13 +81,7 @@ OVERLEAF_SESSION_COOKIE="paste_the_value_here" npm run login:paste
 
 Get the value from any browser where you are already signed in: open `https://www.overleaf.com/project`, press F12, go to Application, expand Cookies, select the Overleaf origin, and copy the whole Value of `overleaf_session2`. It is long and starts with `s%3A`. The cookie is verified against Overleaf before anything is saved.
 
-Otherwise setup offers two browser based options.
-
-**Reuse the login you already have.** If you are already signed in to Overleaf in Brave, Chrome, Chromium or Edge, setup can lift that session, no typing at all. That browser must be **fully closed** first, because it holds its cookie database open and it has to decrypt its own cookies. Setup launches it against its own profile, reads the Overleaf cookies, and closes it again.
-
-**Or sign in fresh.** Say no to the reuse prompt and your default browser opens on the Overleaf login page. Sign in the way you normally would, including 2FA. Nothing types your password for you and your password is never read or stored.
-
-Either way, once the session is confirmed against `/project`, the cookies are saved to `~/.overleaf-claude-mcp/session.json`. A session lasts about five days; `overleaf_status` tells you how long is left.
+Once the session is confirmed against `/project`, the cookies are saved to `~/.overleaf-claude-mcp/session.json`. A session lasts about five days; `overleaf_status` tells you how long is left.
 
 That file is equivalent to full access to your Overleaf account. It is gitignored, and written with `0600` permissions on macOS and Linux. On Windows those permission bits are ignored, so the file is only as private as your user profile folder. Do not share it and do not commit it.
 
@@ -238,9 +230,6 @@ If Claude does not reach for the tools, the usual causes are: you did not restar
 | `overleaf_check` | Dangling `\ref`, undefined `\cite`, duplicate labels, uncited entries |
 | `overleaf_download_pdf` | Compile and save the PDF |
 | `overleaf_word_count` | Compiled word count |
-| `overleaf_ai_detect` | Score prose with free AI detectors and list the sentences each one flagged |
-| `overleaf_plagiarism_check` | Find sentences that already exist word for word on the web, with the source URL |
-| `overleaf_detectors` | Which detectors are ready and what each one needs |
 
 `overleaf_select_project` takes a project id or any part of a project name. If the name matches more than one project it lists the candidates instead of guessing. `overleaf_delete` refuses to run unless `confirm` is true, so Claude cannot delete a file by accident.
 
@@ -248,54 +237,6 @@ If Claude does not reach for the tools, the usual causes are: you did not restar
 
 `overleaf_write_file` and `overleaf_edit_file` compare the file before and after every write and report anything that changed beyond wording: a number that moved or vanished, a dropped `\cite`, `
 ef` or `\label`, an unbalanced `egin`. Rewording a paragraph passes silently. Losing a figure from a table, or a citation from a sentence, comes back as a warning on the tool result, so a prose edit cannot quietly corrupt a manuscript.
-
-### Checking for AI detection and plagiarism
-
-Ask in plain words: *"check my introduction for AI detection"*, *"run the whole paper through a plagiarism check"*, or paste a paragraph and ask *"would this get flagged as AI?"*
-
-Both checks accept the same three inputs: `text` for a pasted passage, `filePath` for one file in the selected project, or `wholeProject` for every `.tex` file at once.
-
-LaTeX is stripped before anything is sent. The preamble, math environments, figures, tables, listings, `\cite`, `
-ef` and `\label` are all removed, so the detectors score your prose rather than your markup. Every flagged sentence is then mapped back to the file and line it came from, so you can go straight to it and rewrite it.
-
-```
-main.tex, 1204 words, 7810 chars
-consensus: 71.5% AI, likely AI, across 2 detector(s)
-
-ZeroGPT    88.0%  Your Text is AI/GPT Generated
-Decopy     55.0%  Decopy rates this as mostly AI generated
-
-flagged by more than one detector (2):
-  main.tex:112  Furthermore, mitochondria play a crucial role in regulating cellular metabolism...
-  main.tex:118  Consequently, it is imperative to acknowledge that the systematic optimisation...
-```
-
-#### How each check works
-
-The AI detectors are the free public ones, and no API key is needed for the defaults:
-
-| Provider | How it is reached | Notes |
-| --- | --- | --- |
-| ZeroGPT | Direct HTTP, the endpoint its own site calls | No key, no quota seen, returns the flagged sentences |
-| Decopy | Playwright drives the real page and the JSON its site fetches is read back | No key, but the anonymous quota runs out after a few checks and resets later |
-| Sapling | Direct HTTP | Only runs if `SAPLING_API_KEY` is set |
-| GPTZero | Direct HTTP | Only runs if `GPTZERO_API_KEY` is set |
-
-Providers that need a key are skipped silently unless you set one, so out of the box you get ZeroGPT and Decopy. Run `overleaf_detectors` to see the current state. Text longer than a provider's limit is split at paragraph boundaries and the scores are averaged by length.
-
-The plagiarism check does not use a plagiarism site. The free ones tested here reported verbatim Wikipedia text as original, so instead each long sentence is searched on the web as an exact phrase, and **every candidate page is then fetched and read** to confirm the wording really appears on it. A sentence is only reported when at least eight consecutive words are found on the page, which is what keeps unrelated search results out of the report. Twelve sentences are sampled evenly across the text by default; raise it with `maxQueries`.
-
-```
-main.tex, checked by web search, confirmed on the source page
-12 passage(s) searched, 1 found verbatim on the web
-8.3% of searched passages matched a source, 91.7% appear original
-
-main.tex:5  Mitochondria have a double membrane structure and use aerobic respiration to generate...
-  Mitochondria - Wikipedia
-  https://en.wikipedia.org/wiki/Mitochondria
-```
-
-A score is evidence, not a verdict. Detectors disagree with each other and all of them flag formal academic prose written by hand, so treat a high number as a prompt to reread the sentence, not as proof of anything.
 
 #### Refreshing an expired session without leaving Claude
 
@@ -420,21 +361,15 @@ Confirmed live against a real account, not assumed:
 | `setup.cmd` / `./setup.sh` | Full setup from scratch |
 | `npm run setup` | Same, assuming dependencies are installed |
 | `npm run agent-setup` | Non interactive setup for agents, prints `RESULT` and `NEXT_ACTION` |
-| `npm run login` | Sign in fresh, using your default browser |
-| `npm run login:paste` | Paste a session cookie, for machines with no display |
+| `npm run login:paste` | Paste a session cookie |
 | `npm run login:password` | Sign in to a self-hosted instance with `OVERLEAF_EMAIL` and `OVERLEAF_PASSWORD` |
-| `npm run login:browser -- --real-profile` | Reuse the session from your everyday browser, which must be closed |
 | `npm run mcp-check` | Drive the built server as a real MCP client and assert 19 behaviours |
 | `npm run read -- "<project>"` | Inspect a project from the terminal |
 | `npm run recon` | Read-only probe of every endpoint |
 | `npm run smoke` | End-to-end write test in a throwaway project |
 | `npm run live-check` | Self-hosted end to end: create a project, compile a TikZ document, rename, zip, invite, trash, and prove the password re-login |
 | `bun run typecheck` | Type-check the sources |
-| `npm test` | Offline parser and detector assertions, no network, no credentials |
-| `npm run detect -- <file or text>` | Run the AI detectors from the terminal |
-| `npm run detect -- <file> --plagiarism` | Run the plagiarism check from the terminal |
-| `npm run detect-live` | Hit the real detectors and assert a known AI sample scores high and a human one low |
-| `npm run detect:setup` | Install the Chromium build Playwright drives |
+| `npm test` | Offline parser and checker assertions, no network, no credentials |
 
 `npm run smoke` creates a project called `claude-mcp-smoketest`, then exercises write, overwrite, image upload, rename, move, delete and compile. It leaves the project in your account so you can inspect it. Trash it when you are done.
 
@@ -455,13 +390,6 @@ All optional. A `.env` in the server's working directory is loaded on startup; w
 | `OVERLEAF_DOC_GREP_LIMIT` | `40` | Above this many docs, grep uses the archive |
 | `OVERLEAF_TREE_TTL_MS` | `15000` | File tree cache lifetime |
 | `OVERLEAF_SOCKET_TIMEOUT_MS` | `20000` | |
-| `OVERLEAF_LOGIN_TIMEOUT_MS` | `600000` | How long the login window waits |
-| `OVERLEAF_DETECT_TIMEOUT_MS` | `90000` | How long one detector or page is given to answer |
-| `OVERLEAF_DETECT_MIN_CHARS` | `200` | Least prose a check will accept |
-| `OVERLEAF_DETECT_BROWSER` | `chromium` | Playwright engine: `chromium`, `firefox` or `webkit` |
-| `OVERLEAF_DETECT_HEADLESS` | `true` | Set `false` to watch the detector pages being driven |
-| `SAPLING_API_KEY` | unset | Enables the Sapling detector |
-| `GPTZERO_API_KEY` | unset | Enables the GPTZero detector |
 
 ## Project
 
