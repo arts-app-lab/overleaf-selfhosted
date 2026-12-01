@@ -50,11 +50,9 @@ src/
   config.ts           environment driven settings
   state.ts            which project is selected, persisted across restarts
   auth/               getting and storing an Overleaf session
-    types.ts          stored cookies and installed browsers
-    browsers.ts       finding installed browsers and the default one
-    login.ts          sign in through a browser window
-    import-browser.ts reuse a session from an already signed in browser
-    paste.ts          accept a cookie directly, for machines with no display
+    types.ts          stored cookies
+    password.ts       email and password login for a self-hosted instance
+    paste.ts          accept a cookie directly
     session.ts        cookie jar and persistence
   overleaf/           everything that speaks to Overleaf
     types.ts          every Overleaf domain type

@@ -32,20 +32,15 @@
   "scripts": {
     "setup": "bun src/cli/setup.ts",
     "agent-setup": "bun src/cli/agent-setup.ts",
-    "login": "bun src/auth/login.ts",
-    "login:browser": "bun src/auth/import-browser.ts",
     "login:password": "bun src/auth/password.ts",
     "login:paste": "bun src/auth/paste.ts",
     "read": "bun src/cli/read.ts",
     "recon": "bun src/cli/recon.ts",
     "smoke": "bun src/cli/smoke.ts",
     "mcp-check": "bun src/cli/mcp-check.ts",
-    "test": "bun src/cli/parser-check.ts && bun src/cli/detect-check.ts",
+    "test": "bun src/cli/parser-check.ts",
     "feature-check": "bun src/cli/feature-check.ts",
     "start": "bun src/index.ts",
-    "detect": "bun src/cli/detect.ts",
-    "detect:setup": "playwright install chromium",
-    "detect-live": "bun src/cli/detect-live.ts",
     "live-check": "bun scripts/live-check.mjs",
     "typecheck": "tsc --noEmit",
     "start:http": "bun src/http.ts"
@@ -53,7 +48,6 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "adm-zip": "^0.6.0",
-    "playwright": "^1.62.1",
     "ws": "^8.21.3",
     "zod": "^4.4.3"
   },

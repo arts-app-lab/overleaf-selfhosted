@@ -149,7 +149,7 @@ export async function loadSessionOrThrow(file?: string): Promise<SessionStore> {
   const found = await store.load();
   if (!found || !store.hasSessionCookie()) {
     throw new AuthError(
-      `No Overleaf session found at ${store.filePath}. Run "npm run login" and sign in when the browser opens.`,
+      `No Overleaf session found at ${store.filePath}. Set OVERLEAF_EMAIL and OVERLEAF_PASSWORD, or run "npm run login:paste".`,
     );
   }
   return store;
