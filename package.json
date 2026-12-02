@@ -30,6 +30,7 @@
     "zotero:unlink": "bun scripts/cli.ts zotero:unlink",
     "test": "bun test scripts && cd mcp-client && bun run test && bun run typecheck",
     "test:e2e": "bun scripts/e2e.ts",
+    "test:e2e:toolkit": "bun scripts/e2e-toolkit.ts",
     "test:texlive": "bun scripts/texlive-samples.ts",
     "extension:build": "bun extension/scripts/build.ts",
     "extension:test": "bun extension/scripts/test.ts",
