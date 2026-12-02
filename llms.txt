@@ -21,6 +21,7 @@ Local mode runs everything on 127.0.0.1 with the MCP over stdio (`.mcp.json`). H
 - `bun run user:add <email>`: create a user, prints a set-password link
 - `bun run backup:schedule --every 6h --keep 14 --json`, `bun run backup:now --json`, `bun run backup:list --json`, `bun run restore <stamp|latest> --yes --json`
 - `bun run --silent upgrade --dry-run --json`, then `bun run --silent upgrade --json`
+- `bun run restore --from-toolkit <tarball> --yes --json`: import an Overleaf Toolkit install (mongodump + data/overleaf)
 - `bun run texlive <file.sty> --json`: install a missing LaTeX package
 - `printf '%s' "$KEY" | bun run zotero:link --project <name> --api-key-stdin --json`, `bun run zotero:status --json`
 - `bun run test` (unit + typecheck), `bun run extension:test`, `bun run test:e2e` (after a hosted setup)

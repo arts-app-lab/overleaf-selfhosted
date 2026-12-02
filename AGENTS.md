@@ -49,6 +49,7 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 | New admin MCP token (admin/automation clients must update; OAuth users unaffected). Prints the token: don't paste it into chat | `bun run mcp:token` |
 | Backup / restore | `bun run backup` / `bun run restore <stamp or path or latest> --yes` |
 | Upgrade Overleaf | see "Upgrade Overleaf" below |
+| Move an Overleaf Toolkit install here | see "Migrate from Overleaf Toolkit" below |
 | Automatic backups (in Docker, no cron), optional offsite via rclone | `bun run backup:schedule [--every 6h] [--keep 14] [--remote name:path]`; `bun run backup:now`; `bun run backup:list` |
 | Missing LaTeX package (`File 'x.sty' not found`) | `bun run texlive x.sty --json` (resolves and installs the package now); add the printed package to `TEXLIVE_PACKAGES` in `.env` + `bun run up` to keep; many missing → `bun run setup --texlive full` |
 | Switch TeX Live image | `bun run setup --texlive full` or `--texlive lean` |
@@ -85,6 +86,24 @@ bun run --silent upgrade --json             # 2. after they agree: backup, switc
 - `upToDate: true` with `next: "bun run upgrade --to X.Y.Z"` means a new major is out: show the release notes and ask before running `next`.
 - `ok: false`: run or report `next` exactly (e.g. Mongo too old, Overleaf not running). If `rolledBack: true`, the old version is running again; `restore` restores the pre-upgrade backup if data looks wrong, **only when the user agrees** (it replaces all data).
 - Never hand-edit versions in compose or the Dockerfile, and don't bump Mongo/Redis unless asked.
+
+## Migrate from Overleaf Toolkit
+
+Non-interactive; replaces every project and user here, so run it **only when the user asks**. `--json` prints one object on stdout (`ok`, `format`, `sourceVersion`, `targetVersion`, `backup`, `restore`, `users`, `projects`, `migrations`, `mongo`, `admin {email, exists, signIn, admins}`, `siteUrl`, `next`), progress on stderr. Full description, accepted layouts and the export recipe for the old host: README "Migrating from Overleaf Toolkit".
+
+```sh
+# 0. The new install exists (bun run setup [--domain d]) and is running. Ideally the user puts an admin
+#    of the toolkit instance in .env first (OVERLEAF_EMAIL / OVERLEAF_PASSWORD); you don't type passwords.
+# 1. Dry run: detects the layout and versions, changes nothing (exits 1 asking for --yes)
+bun run --silent restore --from-toolkit <tarball|dir> --json
+# 2. Import: backup of the current install, mongorestore, files into the volume (www-data), restart, migrations, counts
+bun run --silent restore --from-toolkit <tarball|dir> --yes --json
+```
+
+- Input: a `.tar`/`.tar.gz` or directory with a mongodump of `sharelatex` (`*.archive[.gz]` or `.../sharelatex/*.bson[.gz]`) and the toolkit's `data/overleaf` (or `overleaf-data.tar`): overleaf-runtime's `scripts/backup.sh` output works as is. Raw `data/mongo` files are refused; the error's `next` is the export command to give the user for the old host.
+- `ok: false`: run or report `next`. Failures after the safety backup put `next` = `bun run restore <stamp> --yes` (restores the install as it was before the import; ask first).
+- `ok: true` with `admin.signIn: false`: the import worked but the `.env` admin can't sign in; `next` says what to do (set `OVERLEAF_EMAIL`/`OVERLEAF_PASSWORD` to one of `admin.admins`, or create the admin). Then `bun run --silent doctor --json`.
+- Tell the user `siteUrl` must be the URL people use now (`bun run setup --domain <domain>` when hosted), that everyone signs in again, and that MCP connectors reconnect.
 
 ## Link Zotero (so `\cite{` autocompletes the user's library)
 
@@ -130,7 +149,7 @@ If the popup says the project isn't linked, link it (the `zotero:link` task or t
 ## Working on the code
 
 - `scripts/doctor.ts`: `bun run doctor` (each check returns `{name, ok, detail, fix}`; unit tests in `scripts/doctor.test.ts`). `scripts/urls.ts`: public/local origins (`OVERLEAF_HTTPS_PORT` aware) and secret masking.
-- `scripts/cli.ts`: every task (`bun run upgrade` in `scripts/upgrade.ts`: the Overleaf version default is only `ARG OVERLEAF_VERSION` in `docker/Dockerfile`, installs carry `OVERLEAF_VERSION` in `.env`; backup/restore logic in `scripts/backup.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
+- `scripts/cli.ts`: every task (`bun run upgrade` in `scripts/upgrade.ts`: the Overleaf version default is only `ARG OVERLEAF_VERSION` in `docker/Dockerfile`, installs carry `OVERLEAF_VERSION` in `.env`; backup/restore logic in `scripts/backup.ts`, the toolkit import (`restore --from-toolkit`) in `scripts/toolkit.ts`, checked in CI by `scripts/e2e-toolkit.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
 - `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` + `hosted.ts` = hosted (OAuth per user, or the admin bearer header / `/mcp/<token>`), `oauth/` = the OAuth server, sign-in page and token store (`/data/oauth.json`, per-user cookie jars in `/data/users/<id>/`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
 - `mcp-client/src/zotero/`: Zotero sync (API client, bib rendering, store, stream/poll runner in `service.ts`, extension API in `http-api.ts`, `mock-server.ts` for tests/CI). Tools in `src/tools/zotero.ts`, tasks in `scripts/zotero.ts`.
 - TeX Live package lists: `docker/texlive/lean.txt` (default image) and `full.txt`. tlmgr does not pull a single package's LaTeX dependencies, so list them too. `bun run test:texlive <image> --json` compiles `docker/samples/*.tex` in an image; the Image workflow runs it on every PR touching `docker/` (amd64-only, so build there, not on arm64 Macs).

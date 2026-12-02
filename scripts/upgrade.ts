@@ -203,7 +203,7 @@ async function waitStatus(base: string, seconds: number): Promise<boolean> {
 }
 
 /** Sign in as the admin from .env and load the project list. Returns why it failed, or null. */
-async function loginWorks(env: Record<string, string>): Promise<string | null> {
+export async function loginWorks(env: Record<string, string>): Promise<string | null> {
   const base = baseUrl(env);
   const cookies = new Map<string, string>();
   const take = (r: Response) => {
@@ -235,14 +235,14 @@ async function loginWorks(env: Record<string, string>): Promise<string | null> {
   }
 }
 
-const mongoEval = async (js: string) =>
+export const mongoEval = async (js: string) =>
   (await $`docker compose exec -T mongo mongosh --quiet sharelatex --eval ${js}`.cwd(ROOT).quiet().text()).trim();
 
 async function counts(): Promise<string> {
   return mongoEval("print(db.projects.countDocuments() + ' projects, ' + db.users.countDocuments() + ' users')");
 }
 
-async function checkDatabases(target: string) {
+export async function checkDatabases(target: string) {
   const need = REQUIRES[major(target)];
   if (!need) {
     console.log(`No known MongoDB/Redis minimums for ${major(target)}.x here; check the release notes before continuing.`);

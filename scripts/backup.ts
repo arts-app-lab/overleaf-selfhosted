@@ -5,6 +5,7 @@
 import { $ } from "bun";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
+import { restoreFromToolkit } from "./toolkit.ts";
 
 export interface Ctx {
   ROOT: string;
@@ -141,6 +142,9 @@ export function backupTasks(ctx: Ctx) {
   }
 
   async function restore(args: string[]) {
+    if (args.includes("--from-toolkit")) {
+      return restoreFromToolkit(args, { ROOT, json, readEnv, say, fail, backup });
+    }
     const arg = args.find((a) => !a.startsWith("--"));
     if (!arg) fail("No backup given.", "bun run restore latest --yes   (or a stamp from bun run backup:list)");
     if (!args.includes("--yes")) fail("Restore replaces every project and user with the backup.", `Re-run with --yes: bun run restore ${arg} --yes`);

@@ -69,6 +69,7 @@ bun run backup:schedule --every 6h --keep 14 --json   # add --remote <rclone rem
 bun run backup:now --json                             # {"ok":true,"stamp":...}
 bun run backup:list --json
 bun run restore <stamp|latest> --yes --json           # replaces ALL data: only when the user asks
+bun run restore --from-toolkit <tarball> --yes --json # import an Overleaf Toolkit install (AGENTS.md "Migrate from Overleaf Toolkit")
 ```
 
 Doctor's `backups` check warns when the schedule is off and fails when the newest backup is older than twice the interval.

@@ -54,11 +54,12 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | One scheduled-style backup now / list local and remote backups | `bun run backup:now` / `bun run backup:list` |
 | Restore (a path, a stamp from `backup:list`, or `latest`) | `bun run restore latest --yes` |
 | Upgrade Overleaf (backup, verify, roll back on failure; `--to X.Y.Z`, `--dry-run`, `--json`) | `bun run upgrade` |
+| Import an Overleaf Toolkit install ([Migrating from Overleaf Toolkit](#migrating-from-overleaf-toolkit)) | `bun run restore --from-toolkit <tarball> --yes` |
 | Wipe all projects and users | `bun run reset --yes` |
 | Install a TeX package now | `bun run texlive <pkg or file.sty>` |
 | Link a project to Zotero (key on stdin; `--group <id>`, `--collection <name>` optional) | `bun run zotero:link --project <name> --api-key-stdin` |
 | Zotero links, item counts, last sync / sync now / unlink | `bun run zotero:status` / `bun run zotero:sync` / `bun run zotero:unlink --project <name>` |
-| Tests (unit) / full hosted install check | `bun run test` / `bun run test:e2e` |
+| Tests (unit) / full hosted install check / toolkit import check | `bun run test` / `bun run test:e2e` / `bun run test:e2e:toolkit` |
 | Browser extension: build / test / zips | `bun run extension:build` / `bun run extension:test` / `bun run extension:zip` |
 
 ## Email (optional)
@@ -119,6 +120,51 @@ It never prompts, and every failure ends with the exact next command (in `--json
 **Versions.** The repo default lives in one place, `ARG OVERLEAF_VERSION` in `docker/Dockerfile`. `bun run setup` copies it into `.env`; compose (image tag `<version>-<variant>` and build args) and the Image workflow (tags `<version>`, `<version>-lean`, `<version>-full`, `latest`, `latest-full`) read it from there. A weekly workflow (`bump-overleaf.yml`) opens a PR when a newer release in the same major is out, and Dependabot (`.github/dependabot.yml`) handles GitHub Actions, the bun/rclone/mongo Dockerfile bases, Mongo/Redis/Caddy minors in compose and both `package.json` roots. Pulling such a change never upgrades a running install; `bun run upgrade` does. Old `.env` files with `OVERLEAF_LOCAL_TAG` (e.g. `6.3.0` or `6.3.0-full`) keep working: it still overrides the tag, and `upgrade` moves its version and keeps its suffix.
 
 **Mongo and Redis** are left alone. Before switching, `upgrade` checks the running versions meet the target's minimums (Overleaf 6.x: MongoDB 8.0, Redis 7.4) and stops with instructions if not. Bump them by hand in `docker-compose.yml`, one Mongo major at a time, following upstream's [Updating MongoDB](https://docs.overleaf.com/on-premises/maintenance/updating-mongodb), after a backup.
+
+## Migrating from Overleaf Toolkit
+
+Move an [Overleaf Toolkit](https://github.com/overleaf/toolkit) install (users, projects, files, history) into this repo with one command:
+
+```bash
+bun run setup --domain overleaf.example.com        # 1. the new install (or plain bun run setup)
+bun run restore --from-toolkit ./overleaf-export.tar.gz          # 2. dry run: shows what it found, changes nothing
+bun run restore --from-toolkit ./overleaf-export.tar.gz --yes    # 3. import (--json for one result object)
+```
+
+It replaces every project and user on this install, so it refuses without `--yes`. With `--yes` it:
+
+1. takes a `bun run backup` of the current install and prints its path (undo with `bun run restore <stamp> --yes`);
+2. stops Overleaf, drops the `sharelatex` database and restores the toolkit's dump into this repo's `mongo` with `mongorestore` (inside the container), and flushes Redis (old sessions and queued edits);
+3. replaces `data/` in the `overleaf-data` volume (user files, history, templates) with the toolkit's, in a one-off `sharelatex` container, owned by `www-data`;
+4. starts Overleaf, which runs Overleaf's database migrations on start (e.g. 6.1.2 to 6.3.0), waits for `/status`, re-runs the migration step to confirm nothing is pending, and checks the user and project counts didn't change;
+5. checks the admin in `.env` (`OVERLEAF_EMAIL`/`OVERLEAF_PASSWORD`) can sign in to the imported data, clears the MCP's saved session (the admin MCP signs in again by itself) and prints the counts.
+
+**What it reads.** A `.tar` / `.tar.gz` file or a directory, with:
+
+| | Accepted |
+| --- | --- |
+| Mongo | a `mongodump` of the `sharelatex` database: an `--archive` file named `*.archive` or `*.archive.gz` (gzip or not), or a `mongodump --out` directory `.../sharelatex/*.bson[.gz]` |
+| Files | the toolkit's Overleaf data folder (`data/overleaf`, recognised by `data/user_files`, `data/history` or `data/template_files` inside it), or `overleaf-data.tar` holding `overleaf/...` |
+| Version (optional) | `version` or `config/version` (the toolkit's) |
+
+Two layouts are tested in CI: the tarball from [overleaf-runtime](https://github.com/arts-app-lab/overleaf-runtime)'s `scripts/backup.sh` (`mongo.archive.gz` + `overleaf-data.tar` + `version`), and a tarred toolkit folder (`dump/sharelatex/*.bson.gz` + `data/overleaf` + `config/version`). Raw MongoDB files (the toolkit's `data/mongo`) are not accepted: they can't move to another MongoDB, so take a dump. Compile caches (`data/compiles`, `data/cache`, `data/output`) are skipped if present. If you don't have a backup yet, make one in the toolkit folder on the old host:
+
+```bash
+bin/docker-compose stop sharelatex      # Overleaf flushes open edits to Mongo when it stops
+bin/docker-compose exec -T mongo mongodump --quiet --archive --gzip --db sharelatex > mongo.archive.gz
+tar --exclude=data/overleaf/data/compiles --exclude=data/overleaf/data/cache --exclude=data/overleaf/data/output \
+  -czf overleaf-export.tar.gz mongo.archive.gz config/version data/overleaf
+```
+
+Read the files as a user who can (often root on the toolkit host, since they belong to `www-data`), copy the tarball over (it contains every project and password hash: keep it private), and run the import from this repo.
+
+**Versions.** The toolkit's Overleaf must not be newer than this install (otherwise `bun run upgrade --to <its version>` first) and at most one major older (a 5.x toolkit works with 6.x here; older: upgrade the toolkit first). MongoDB and Redis here must meet Overleaf's minimums (6.x: MongoDB 8.0, Redis 7.4), checked before anything changes. A dump carries no `featureCompatibilityVersion`, so an older source MongoDB is fine: the data takes this MongoDB's (8.0); the import fails early if it is below 7.0, which Overleaf 6 refuses.
+
+**After the import.**
+
+- **Admin.** The CLI (`user:add`, `upgrade`) and the admin MCP token sign in as `OVERLEAF_EMAIL` from `.env`. Easiest: before importing, put an admin account of the toolkit instance and its password in `.env` as `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD`. Otherwise the import says so and lists the admins it found; set those two lines, or create the `.env` admin in the imported instance (`docker compose exec sharelatex bash -c 'cd /overleaf/services/web && node modules/server-ce-scripts/scripts/create-user.mjs --admin --email=<email>'`, open the printed link, set the password, put it in `.env`), then `bun run doctor`.
+- **`OVERLEAF_SITE_URL`** must be the URL people use now, not the toolkit's (it goes into password-reset and invite links). Hosted: `bun run setup --domain <domain>` sets it; local: edit `.env`, then `bun run up`.
+- Everyone signs in again (sessions don't carry over); MCP connectors (OAuth) reconnect. Pending project invitations from the toolkit may need re-sending. Extra TeX Live packages the toolkit image had: `bun run texlive <pkg>` or `bun run setup --texlive full`.
 
 ## How fast is setup
 
