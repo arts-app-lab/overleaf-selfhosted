@@ -213,8 +213,11 @@ export async function runChecks(ROOT: string, readEnv: () => Env): Promise<Check
   const custom = env.TEXLIVE_PACKAGES || env.TEXLIVE_SCHEME || env.OVERLEAF_IMAGE;
   if (!image) add({ name: "image", ok: false, detail: `docker compose config failed: ${cfg.stderr.toString().trim().split("\n")[0]}`, fix: SETUP(env) });
   else {
-    const insp = await $`docker image inspect --format {{json .RepoDigests}} ${image}`.quiet().nothrow();
-    if (insp.exitCode !== 0) add({ name: "image", ok: false, detail: `${image} is not present locally`, fix: "bun run up" });
+    // Prefer the image the running container was started from; fall back to the tag.
+    const cid = (await $`docker compose ps -q sharelatex`.cwd(ROOT).quiet().nothrow()).stdout.toString().trim();
+    const ref = cid ? (await $`docker inspect --format {{.Image}} ${cid}`.quiet().nothrow()).stdout.toString().trim() || image : image;
+    const insp = await $`docker image inspect --format {{json .RepoDigests}} ${ref}`.quiet().nothrow();
+    if (insp.exitCode !== 0) add({ name: "image", ok: false, detail: `${image} is not present locally (${insp.stderr.toString().trim().split("\n")[0]})`, fix: "bun run up" });
     else {
       const pulled = insp.stdout.toString().includes("@sha256:");
       add({
