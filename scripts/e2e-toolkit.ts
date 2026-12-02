@@ -29,8 +29,18 @@ const check = (label: string, ok: boolean, detail = "") => {
 };
 const mcp = async () => {
   const env = readEnv();
-  const c = new Client({ name: "e2e-toolkit", version: "0" });
-  await c.connect(new StreamableHTTPClientTransport(new URL(`${publicOrigin(env)}/mcp`), { fetch: insecure, requestInit: { headers: { Authorization: `Bearer ${env.MCP_TOKEN}` } } }));
+  // The mcp container may still be starting (just set up, or restarted by the import).
+  let c = new Client({ name: "e2e-toolkit", version: "0" });
+  for (let i = 0; ; i++) {
+    try {
+      await c.connect(new StreamableHTTPClientTransport(new URL(`${publicOrigin(env)}/mcp`), { fetch: insecure, requestInit: { headers: { Authorization: `Bearer ${env.MCP_TOKEN}` } } }));
+      break;
+    } catch (e) {
+      if (i >= 60) throw e;
+      await Bun.sleep(2000);
+      c = new Client({ name: "e2e-toolkit", version: "0" });
+    }
+  }
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const r = (await c.callTool({ name, arguments: args })) as { isError?: boolean; content: { text?: string }[] };
     return { ok: !r.isError, text: r.content.map((x) => x.text ?? "").join("\n") };
