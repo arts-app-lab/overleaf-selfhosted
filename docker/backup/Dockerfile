@@ -1,6 +1,6 @@
 # Scheduled backups: mongodump/mongorestore from the same mongo image the stack
 # already runs (no extra download), plus the static rclone binary for offsite copies.
-FROM rclone/rclone:1.68.2 AS rclone
+FROM rclone/rclone:1.76.0 AS rclone
 
 FROM mongo:8.0
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
