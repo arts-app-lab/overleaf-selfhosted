@@ -28,6 +28,6 @@ docker/, scripts/, .mcp.json and the documentation.
 mcp-client/ is a fork of overleaf-claude-mcp, MIT licensed, copyright
 MarvelCollin; see mcp-client/LICENSE.
 
-server/ is the Overleaf Community Edition source, AGPL-3.0, copyright
-Overleaf; it is pulled in as a git submodule and only used for reference.
-The running stack uses the official sharelatex/sharelatex image.
+This repository does not include Overleaf's source. The running stack uses
+the official sharelatex/sharelatex image (Overleaf Community Edition,
+AGPL-3.0, copyright Overleaf), which has its own terms.

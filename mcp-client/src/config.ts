@@ -11,8 +11,11 @@ function stripTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
 }
 
+// Started from the repo root (.mcp.json), the stack's .env has OVERLEAF_PORT but no
+// OVERLEAF_BASE_URL: talk to the local instance, not overleaf.com.
 export const BASE_URL = stripTrailingSlash(
-  process.env.OVERLEAF_BASE_URL ?? "https://www.overleaf.com",
+  process.env.OVERLEAF_BASE_URL ??
+    (process.env.OVERLEAF_PORT ? `http://127.0.0.1:${process.env.OVERLEAF_PORT}` : "https://www.overleaf.com"),
 );
 
 export const HOME_DIR =

@@ -17,6 +17,13 @@ jobs:
       - run: bun install --frozen-lockfile && bun install --cwd mcp-client --frozen-lockfile
       - run: bun run test
       - run: bun mcp-client/scripts/verify-startup.mjs
+      - name: bun run doctor without an install fails with a fix and changes nothing
+        run: |
+          set +e; bun run --silent doctor --json > doctor.json; code=$?; set -e
+          cat doctor.json
+          test "$code" = 1
+          jq -e '.ok == false and (.checks[] | select(.name == "env") | .fix == "bun run setup") and (.checks | all(has("name") and has("ok") and has("detail") and has("fix")))' doctor.json
+          rm doctor.json
       - name: bun run upgrade --dry-run resolves a target and changes nothing
         run: |
           bun run upgrade --dry-run
@@ -72,6 +79,9 @@ jobs:
           COMPOSE_PROFILES=hosted,backup docker compose config -q
           test "$(docker compose config --format json | jq -r .services.sharelatex.image)" = "ghcr.io/arts-app-lab/overleaf-selfhosted:$OVERLEAF_VERSION-lean"
           test "$(OVERLEAF_LOCAL_TAG=6.0.0 docker compose config --format json | jq -r .services.sharelatex.image)" = "ghcr.io/arts-app-lab/overleaf-selfhosted:6.0.0"
+          # Caddy ports: 80/443 by default, OVERLEAF_HTTP(S)_PORT when setup moved them
+          test "$(COMPOSE_PROFILES=hosted docker compose config --format json | jq -c '[.services.caddy.ports[] | [.published, .target]]')" = '[["80",80],["443",443]]'
+          test "$(OVERLEAF_HTTPS_PORT=8443 OVERLEAF_HTTP_PORT=8080 COMPOSE_PROFILES=hosted docker compose config --format json | jq -c '[.services.caddy.ports[] | [.published, .target]]')" = '[["8080",8080],["8443",8443]]'
       - name: Shellcheck docker/backup/backup.sh
         run: shellcheck docker/backup/backup.sh
       - uses: hadolint/hadolint-action@v3.1.0
@@ -101,8 +111,17 @@ jobs:
       - run: printf 'OVERLEAF_IMAGE_NAME=sharelatex/sharelatex\nOVERLEAF_LOCAL_TAG=%s\nCOMPOSE_FILE=docker-compose.yml:docker/mailpit.ci.yml\n' "$(sed -n 's/^ARG OVERLEAF_VERSION=//p' docker/Dockerfile)" > .env
       # Zotero sync is tested against a mock API that e2e.ts serves on the runner (never api.zotero.org).
       - run: printf 'ZOTERO_API_BASE=http://host.docker.internal:8791\nZOTERO_STREAM_URL=off\n' >> .env
-      - run: bun run setup --domain localhost
+      - name: bun run setup --domain localhost (MCP token must be masked in CI output)
+        run: |
+          bun run setup --domain localhost | tee setup.log
+          if grep -qF "$(sed -n 's/^MCP_TOKEN=//p' .env)" setup.log; then echo "setup printed the MCP token in CI"; exit 1; fi
+          grep -q 'Bearer \*\*\*' setup.log
+          rm setup.log
       - run: bun run test:e2e
+      - name: bun run doctor on the install (all checks pass)
+        run: |
+          for i in $(seq 1 10); do bun run --silent doctor --json > doctor.json && break; sleep 5; done
+          jq . doctor.json && jq -e '.ok' doctor.json
       - name: Browser extension against this install (real Overleaf editor + /mcp/zotero, mock Zotero)
         run: |
           bun install --cwd extension --frozen-lockfile
@@ -116,5 +135,17 @@ jobs:
       # backup, pull, restart, sign-in and project/user counts, rollback on failure.
       # This install uses OVERLEAF_LOCAL_TAG (upstream image), so it also covers old .env files.
       - run: bun run --silent upgrade --json | tee upgrade.json && jq -e '.ok and (.upToDate or (.after == .before and .image != null))' upgrade.json
+      # Hosts where 443/80 are taken (e.g. Tailscale on macOS): move Caddy and check
+      # the site URL, the HTTP->HTTPS redirect and doctor all follow the new ports.
+      - name: Re-run setup with --https-port 8443 --http-port 8080
+        run: |
+          bun run setup --domain localhost --https-port 8443 --http-port 8080
+          grep -qx 'OVERLEAF_SITE_URL=https://localhost:8443' .env
+          for i in $(seq 1 10); do bun run --silent doctor --json > doctor.json && break; sleep 5; done
+          jq . doctor.json && jq -e '.ok' doctor.json
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200
+          test "$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://localhost:8443/mcp)" = 401
+          curl -sk https://localhost:8443/.well-known/oauth-authorization-server | jq -e '.authorization_endpoint == "https://localhost:8443/mcp/oauth/authorize"'
+          curl -s -o /dev/null -w '%{redirect_url}' http://localhost:8080/login | grep '^https://localhost:8443/'
       - if: failure()
         run: docker compose logs --tail=150

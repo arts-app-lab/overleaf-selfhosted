@@ -69,7 +69,10 @@ async function citeFlow(page: Page) {
   await page.keyboard.type("As shown in \\cite{}");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Control+Space");
-  await expect(popupInput(page).isVisible()).resolves.toBe(true);
+  // The popup is created by the content script when the page script's "open"
+  // message arrives (a postMessage task after the keydown), so wait for it:
+  // a one-shot isVisible() here raced that message on slow CI runners.
+  await popupInput(page).waitFor({ state: "visible" });
   await popupInput(page).fill("knuth literate");
   await page.locator('overleaf-zotero-popup li[data-key="knuth84"]').waitFor();
   await page.keyboard.press("Enter");
@@ -168,8 +171,10 @@ describe("cite search in a CodeMirror 6 editor", () => {
     const page = await open({ hook: "1", linked: "0", doc: "\\cite{}" });
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Control+Space");
-    const status = page.locator("overleaf-zotero-popup .status");
-    await expect(status.textContent()).resolves.toContain("link my Zotero to this project");
+    // The status text arrives after an async status() call: wait for it, don't snapshot.
+    await page.waitForFunction(() =>
+      document.querySelector("overleaf-zotero-popup")?.shadowRoot?.querySelector(".status")?.textContent?.includes("link my Zotero to this project"),
+    );
     await popupInput(page).fill("knuth");
     await page.waitForFunction(() =>
       document.querySelector("overleaf-zotero-popup")?.shadowRoot?.querySelector(".status")?.textContent?.includes("bun run zotero:link"),

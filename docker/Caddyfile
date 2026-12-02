@@ -2,6 +2,15 @@
 # certificate for OVERLEAF_DOMAIN automatically (DNS must point here, 80/443 open).
 # The MCP server owns /mcp (including its OAuth endpoints under /mcp/oauth/) and the
 # OAuth discovery documents at /.well-known/oauth-*; everything else is Overleaf.
+# Ports: 80/443 by default; OVERLEAF_HTTP_PORT / OVERLEAF_HTTPS_PORT (bun run setup
+# --http-port / --https-port) move them. Let's Encrypt needs the real 80/443, so a
+# non-default port suits localhost / internal names (Caddy's local CA) or a
+# forwarder that maps 443 to it.
+{
+	http_port {$OVERLEAF_HTTP_PORT:80}
+	https_port {$OVERLEAF_HTTPS_PORT:443}
+}
+
 {$OVERLEAF_DOMAIN} {
 	encode gzip
 	@mcp path /mcp /mcp/* /.well-known/oauth-* /.well-known/openid-configuration

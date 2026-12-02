@@ -33,7 +33,7 @@ bun run feature-check             # creates its own project and asserts compile,
 1. Ask for `overleaf_status` through Claude. It reports the session file, expiry, whether the instance answered, and the selected project.
 2. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8600/login` should print `200`. If not, the stack is down: run `bun run up` from the repo root and read `bun run logs sharelatex`.
 3. A login redirect on every tool with the stack up means the password login failed. Check that `.env` has both variables and that they still open http://127.0.0.1:8600/login in a browser. Deleting `.session/session.json` forces a fresh login on the next call.
-4. A tool failing on one endpoint means the Overleaf image changed. `bun run recon` tells you which call broke; the matching upstream source is in `server/` (a git submodule, see the root README).
+4. A tool failing on one endpoint means the Overleaf image changed. `bun run recon` tells you which call broke; the matching upstream source is at https://github.com/overleaf/overleaf (check out the tag matching `OVERLEAF_VERSION` in the root `.env`).
 
 ## Rules
 

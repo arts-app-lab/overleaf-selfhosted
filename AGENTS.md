@@ -2,22 +2,29 @@
 
 This repo is self-hosted Overleaf Community Edition plus an MCP server for it. Every operation is a `bun run <task>`. Do not use ssh, do not hand-edit `docker-compose.yml` values (they come from `.env`), and never print or commit `.env`, `MCP_TOKEN`, or `OVERLEAF_PASSWORD`.
 
+Start every session, and every "it doesn't work", with `bun run doctor --json` (below). Claude Code: the skill in `.claude/skills/overleaf-selfhosted/SKILL.md` has step-by-step recipes; `llms.txt` is the one-page map.
+
+## Health check first: `bun run doctor`
+
+Non-interactive; changes nothing. `bun run --silent doctor --json` prints one object `{"ok":bool,"failed":[names],"checks":[{name, ok, detail, fix, warn?, skipped?}]}` and exits 1 if any check fails. `fix` is the exact command to run (null when nothing to do); run the first failing check's `fix`, then rerun doctor. Checks: `docker`, `docker-running`, `env` (required keys set; values never printed), `site-url` (hosted: `OVERLEAF_SITE_URL` matches domain + HTTPS port), `mcp-deps`, `containers`, `image` (pulled from the registry vs built locally), `ports` (Overleaf port, and 443/80 or the configured ones, taken by something other than this stack), `web` (`/login` 200), `mcp` (hosted: `/healthz` in the container), `tls` (hosted: DNS, `/login` 200 over HTTPS, certificate, `/mcp` 401, OAuth metadata), `backups` (schedule on and recent; `warn` when off), `zotero` (link errors). Before setup it still reports Docker and port conflicts, so run it first to choose setup flags.
+
 ## Set it up for the user
 
-1. Check prerequisites: `docker compose version` (Compose v2) and `bun --version`. If Bun is missing: `curl -fsSL https://bun.sh/install | bash`. If Docker is missing, tell the user; don't install a daemon silently.
+1. Run `bun run doctor` (fine before setup: it reports Docker and port conflicts). Prerequisites: `docker compose version` (Compose v2) and `bun --version`. If Bun is missing: `curl -fsSL https://bun.sh/install | bash`. If Docker is missing, tell the user; don't install a daemon silently.
 2. Ask one question if it isn't clear: **just for them on this machine, or hosted for a group?** Hosted needs a domain whose DNS points at this server and ports 80/443 open.
 3. Run it:
    - Local: `bun run setup`
    - Hosted: `bun run setup --domain <domain>` (optionally `--email <admin email>`)
+   - 443 or 80 taken (doctor's `ports` check; on macOS often Tailscale): add `--https-port 8443` and/or `--http-port 8080`. They go to `.env` as `OVERLEAF_HTTPS_PORT` / `OVERLEAF_HTTP_PORT`, and the site and MCP URLs become `https://<domain>:8443`. Let's Encrypt needs the real 80/443, so use this with `--domain localhost`, an internal name, or a forwarder that maps 443 to it. Local Overleaf port taken: `--port 8601`.
    - TeX Live: the default `lean` image covers typical papers, theses and Beamer. If the user needs broad package coverage (many unusual packages, `latexextra` styles), add `--texlive full` (bigger download).
    - If the image pull fails, setup falls back to a local build (minutes for lean, ~10 for full); say so before waiting on it.
-4. Verify: `bun run status`. Hosted: `curl -s -o /dev/null -w '%{http_code}' https://<domain>/login` is 200, `https://<domain>/mcp` without a token is 401 with a `WWW-Authenticate: Bearer resource_metadata=...` header, and `curl -s https://<domain>/.well-known/oauth-authorization-server` returns JSON.
+4. Verify: `bun run --silent doctor --json` has `"ok": true` (it covers what follows). By hand, hosted: `curl -s -o /dev/null -w '%{http_code}' https://<domain>/login` is 200, `https://<domain>/mcp` without a token is 401 with a `WWW-Authenticate: Bearer resource_metadata=...` header, and `curl -s https://<domain>/.well-known/oauth-authorization-server` returns JSON (add `:<port>` after the domain with `--https-port`).
 5. Connect the MCP (next section) and confirm with one real call, e.g. the `overleaf_status` tool.
 6. Tell the user: the Overleaf URL, that the admin login is in `.env`, how to add people (`bun run user:add <email>` prints a set-password link; it also emails it once SMTP is set up), and the MCP connection details from `bun run mcp:config`.
 
 ## Add the MCP to Claude
 
-`bun run mcp:config` prints the exact values for this install; `bun run mcp:config --json` prints them as JSON (`url`, `claudeCode`, `connector`, `admin`). The forms:
+`bun run mcp:config` prints the exact values for this install; `bun run mcp:config --json` prints them as JSON (`url`, `claudeCode`, `connector`, `admin`). Those two print the admin token in full because you asked; `setup` and `status` print it as `***` + last 4 when `CI` is set, and under GitHub Actions every printout registers it with `::add-mask::`. The forms:
 
 - **People, hosted (default): OAuth with their own Overleaf account.** Nothing secret to hand out.
   - Claude Code: `claude mcp add --transport http overleaf https://<domain>/mcp`, then the user runs `/mcp`, selects `overleaf`, chooses Authenticate, and signs in with their Overleaf email and password in the browser page that opens.
@@ -33,12 +40,13 @@ After `claude mcp add`, Claude Code needs a restart (or `/mcp`) to see the tools
 
 | Task | Command |
 | --- | --- |
+| Health check, with the fix for each failure | `bun run --silent doctor --json` |
 | Start / apply `.env` changes | `bun run up` |
 | Stop | `bun run down` |
 | Logs | `bun run logs [service]` |
 | Add a user | `bun run user:add <email>` |
 | Optional SMTP for invite / password emails | `bun run email:setup --host <h> --port <p> --user <u> --from "Name <addr>"`, then `bun run email:test <addr>`. The user types the password at the prompt, or pipe it with `--password-stdin`; never put it on the command line. README has provider presets. |
-| New admin MCP token (admin/automation clients must update; OAuth users unaffected) | `bun run mcp:token` |
+| New admin MCP token (admin/automation clients must update; OAuth users unaffected). Prints the token: don't paste it into chat | `bun run mcp:token` |
 | Backup / restore | `bun run backup` / `bun run restore <stamp or path or latest> --yes` |
 | Upgrade Overleaf | see "Upgrade Overleaf" below |
 | Automatic backups (in Docker, no cron), optional offsite via rclone | `bun run backup:schedule [--every 6h] [--keep 14] [--remote name:path]`; `bun run backup:now`; `bun run backup:list` |
@@ -121,6 +129,7 @@ If the popup says the project isn't linked, link it (the `zotero:link` task or t
 
 ## Working on the code
 
+- `scripts/doctor.ts`: `bun run doctor` (each check returns `{name, ok, detail, fix}`; unit tests in `scripts/doctor.test.ts`). `scripts/urls.ts`: public/local origins (`OVERLEAF_HTTPS_PORT` aware) and secret masking.
 - `scripts/cli.ts`: every task (`bun run upgrade` in `scripts/upgrade.ts`: the Overleaf version default is only `ARG OVERLEAF_VERSION` in `docker/Dockerfile`, installs carry `OVERLEAF_VERSION` in `.env`; backup/restore logic in `scripts/backup.ts`; the scheduled container is `docker/backup/`). Remote uploads must never include the `env` copy. `scripts/e2e.ts`: hosted install check (`bun run test:e2e` after `bun run setup --domain localhost`). `scripts/email.ts`: SMTP setup/test; CI checks it against Mailpit with `scripts/e2e-email.ts`.
 - `mcp-client/src`: the MCP server, run from source by bun (no build step). `index.ts` = stdio, `http.ts` + `hosted.ts` = hosted (OAuth per user, or the admin bearer header / `/mcp/<token>`), `oauth/` = the OAuth server, sign-in page and token store (`/data/oauth.json`, per-user cookie jars in `/data/users/<id>/`). Restart the MCP client after edits; hosted: `bun run up` rebuilds the `mcp` container.
 - `mcp-client/src/zotero/`: Zotero sync (API client, bib rendering, store, stream/poll runner in `service.ts`, extension API in `http-api.ts`, `mock-server.ts` for tests/CI). Tools in `src/tools/zotero.ts`, tasks in `scripts/zotero.ts`.

@@ -14,12 +14,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { FormLoginProvider, connectWithOAuth } from "../mcp-client/src/oauth/test-client.ts";
 import { MockZotero } from "../mcp-client/src/zotero/mock-server.ts";
+import { publicOrigin } from "./urls.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const env = Object.fromEntries(
   readFileSync(join(ROOT, ".env"), "utf8").split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
 );
-const base = `https://${env.OVERLEAF_DOMAIN ?? "localhost"}`;
+// https://<domain>, plus :<OVERLEAF_HTTPS_PORT> when setup ran with --https-port.
+const base = publicOrigin(env);
 // Caddy's local CA for "localhost" is not trusted by the test runner.
 const insecure: typeof fetch = ((url: string | URL | Request, init?: RequestInit) =>
   fetch(url, { ...init, tls: { rejectUnauthorized: false } } as RequestInit)) as typeof fetch;
