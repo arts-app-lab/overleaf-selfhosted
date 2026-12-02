@@ -45,6 +45,16 @@ export function siteUrlCheck(env: Env): Check {
   return { name: "site-url", ok: true, detail: env.OVERLEAF_SITE_URL ?? localOrigin(env), fix: null };
 }
 
+/** One field of the first object in `docker inspect` / `docker image inspect` JSON output. */
+export function inspectField(json: string, field: string): any {
+  try {
+    const v = JSON.parse(json);
+    return (Array.isArray(v) ? v[0] : v)?.[field];
+  } catch {
+    return undefined;
+  }
+}
+
 /** Backup stamp (2026-01-01T000000Z) -> epoch ms. */
 export function stampTime(stamp: string): number | null {
   const m = STAMP.exec(stamp);
@@ -147,7 +157,7 @@ export async function runChecks(ROOT: string, readEnv: () => Env): Promise<Check
   );
   let daemon = false;
   if (docker.ok) {
-    const info = await $`docker info --format {{.ServerVersion}}`.quiet().nothrow();
+    const info = await $`docker info --format ${"{{.ServerVersion}}"}`.quiet().nothrow();
     const compose = await $`docker compose version --short`.quiet().nothrow();
     daemon = info.exitCode === 0 && compose.exitCode === 0;
     add(
@@ -214,12 +224,14 @@ export async function runChecks(ROOT: string, readEnv: () => Env): Promise<Check
   if (!image) add({ name: "image", ok: false, detail: `docker compose config failed: ${cfg.stderr.toString().trim().split("\n")[0]}`, fix: SETUP(env) });
   else {
     // Prefer the image the running container was started from; fall back to the tag.
+    // Plain `inspect` JSON, no --format: a template with a space would be split
+    // into two arguments by Bun's shell.
     const cid = (await $`docker compose ps -q sharelatex`.cwd(ROOT).quiet().nothrow()).stdout.toString().trim();
-    const ref = cid ? (await $`docker inspect --format {{.Image}} ${cid}`.quiet().nothrow()).stdout.toString().trim() || image : image;
-    const insp = await $`docker image inspect --format {{json .RepoDigests}} ${ref}`.quiet().nothrow();
+    const ref = (cid && inspectField((await $`docker inspect ${cid}`.quiet().nothrow()).stdout.toString(), "Image")) || image;
+    const insp = await $`docker image inspect ${ref}`.quiet().nothrow();
     if (insp.exitCode !== 0) add({ name: "image", ok: false, detail: `${image} is not present locally (${insp.stderr.toString().trim().split("\n")[0]})`, fix: "bun run up" });
     else {
-      const pulled = insp.stdout.toString().includes("@sha256:");
+      const pulled = (inspectField(insp.stdout.toString(), "RepoDigests") as string[] | undefined)?.length ? true : false;
       add({
         name: "image",
         ok: true,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createServer } from "node:net";
-import { envCheck, intervalMs, portsCheck, siteUrlCheck, stampTime } from "./doctor.ts";
+import { envCheck, inspectField, intervalMs, portsCheck, siteUrlCheck, stampTime } from "./doctor.ts";
 import { badPort, maskSecret, publicOrigin } from "./urls.ts";
 
 const full = {
@@ -31,6 +31,12 @@ describe("doctor", () => {
     expect(siteUrlCheck({ ...hosted, OVERLEAF_HTTPS_PORT: "8443" })).toMatchObject({ ok: false, fix: "bun run setup --domain ex.org" });
     expect(siteUrlCheck({ ...hosted, OVERLEAF_HTTPS_PORT: "8443", OVERLEAF_SITE_URL: "https://ex.org:8443" }).ok).toBe(true);
     expect(siteUrlCheck({ ...hosted, COMPOSE_PROFILES: "backup" }).ok).toBe(false);
+  });
+  test("inspectField reads docker inspect JSON (pulled vs built)", () => {
+    expect(inspectField('[{"Image":"sha256:abc","RepoDigests":["sharelatex/sharelatex@sha256:1"]}]', "RepoDigests")).toEqual(["sharelatex/sharelatex@sha256:1"]);
+    expect(inspectField('[{"RepoDigests":[]}]', "RepoDigests")).toEqual([]);
+    expect(inspectField('[{"Image":"sha256:abc"}]', "Image")).toBe("sha256:abc");
+    expect(inspectField("not json", "Image")).toBeUndefined();
   });
   test("stamps and intervals", () => {
     expect(stampTime("2026-01-02T030405Z")).toBe(Date.UTC(2026, 0, 2, 3, 4, 5));
