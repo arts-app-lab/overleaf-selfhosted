@@ -18,14 +18,14 @@ jobs:
   bump:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with: {bun-version: 1.4.4}
       - name: Newest release in the current major
         id: bump
         run: echo "version=$(bun scripts/upgrade.ts bump-default)" >> "$GITHUB_OUTPUT"
       - if: steps.bump.outputs.version != ''
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: bump-overleaf
           commit-message: "Bump Overleaf to ${{ steps.bump.outputs.version }}"
