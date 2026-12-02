@@ -2,7 +2,7 @@
 # already runs (no extra download), plus the static rclone binary for offsite copies.
 FROM rclone/rclone:1.76.0 AS rclone
 
-FROM mongo:8.0
+FROM mongo:8.2
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY backup.sh /usr/local/bin/overleaf-backup
 ENTRYPOINT ["/usr/local/bin/overleaf-backup"]
