@@ -7,12 +7,15 @@ services:
   sharelatex:
     # Prebuilt by .github/workflows/image.yml. OVERLEAF_TEXLIVE=lean|full picks the
     # variant. Set TEXLIVE_* or OVERLEAF_IMAGE in .env to build docker/Dockerfile
-    # locally instead.
-    image: ${OVERLEAF_IMAGE_NAME:-ghcr.io/arts-app-lab/overleaf-selfhosted}:${OVERLEAF_LOCAL_TAG:-6.3.0-${OVERLEAF_TEXLIVE:-lean}}
+    # locally instead. OVERLEAF_VERSION is written by `bun run setup` (default: ARG
+    # OVERLEAF_VERSION in docker/Dockerfile) and changed by `bun run upgrade`.
+    # OVERLEAF_LOCAL_TAG still wins for old .env files.
+    image: ${OVERLEAF_IMAGE_NAME:-ghcr.io/arts-app-lab/overleaf-selfhosted}:${OVERLEAF_LOCAL_TAG:-${OVERLEAF_VERSION:?run bun run setup}-${OVERLEAF_TEXLIVE:-lean}}
     build:
       context: ./docker
       args:
-        OVERLEAF_IMAGE: ${OVERLEAF_IMAGE:-sharelatex/sharelatex:6.3.0}
+        OVERLEAF_VERSION: ${OVERLEAF_VERSION:?run bun run setup}
+        OVERLEAF_IMAGE: ${OVERLEAF_IMAGE:-sharelatex/sharelatex:${OVERLEAF_VERSION:?run bun run setup}}
         TEXLIVE_VARIANT: ${OVERLEAF_TEXLIVE:-lean}
         TEXLIVE_PACKAGES: ${TEXLIVE_PACKAGES:-}
         TEXLIVE_SCHEME: ${TEXLIVE_SCHEME:-}

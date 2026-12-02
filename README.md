@@ -50,6 +50,7 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | Automatic backups every 6h, keep 14, optional offsite copy ([Backups](#backups)) | `bun run backup:schedule [--every 6h] [--keep 14] [--remote name:path]` |
 | One scheduled-style backup now / list local and remote backups | `bun run backup:now` / `bun run backup:list` |
 | Restore (a path, a stamp from `backup:list`, or `latest`) | `bun run restore latest --yes` |
+| Upgrade Overleaf (backup, verify, roll back on failure; `--to X.Y.Z`, `--dry-run`, `--json`) | `bun run upgrade` |
 | Wipe all projects and users | `bun run reset --yes` |
 | Install a TeX package now | `bun run texlive <pkg or file.sty>` |
 | Link a project to Zotero (key on stdin; `--group <id>`, `--collection <name>` optional) | `bun run zotero:link --project <name> --api-key-stdin` |
@@ -102,13 +103,27 @@ Google Drive needs an OAuth token, so use the file: run `rclone config` on any m
 
 **Restore.** `bun run restore <stamp> --yes` finds the stamp in `backups/` or `backups/scheduled/`; a stamp that only exists on the remote is downloaded first. `latest` picks the newest local one.
 
+## Upgrading
+
+```bash
+bun run upgrade --dry-run   # current and target version, image, release notes, the plan
+bun run upgrade             # do it
+bun run upgrade --json      # same, one JSON result on stdout (progress on stderr)
+```
+
+It never prompts, and every failure ends with the exact next command (in `--json`: the `next` field). The target defaults to the newest `sharelatex/sharelatex` release in your current major (from Docker Hub). `--to X.Y.Z` picks one; it refuses to skip a major (upstream migrates one major at a time) and only crosses into the next major from the newest release of the current one. The upgrade checks Overleaf is up and the admin can sign in, takes a backup, sets `OVERLEAF_VERSION` in `.env`, pulls `ghcr.io/<repo>:<target>-<lean|full>` (your `OVERLEAF_TEXLIVE` variant) when it is published or builds it locally when not, restarts, waits for `/status`, then checks the container runs the new image, the admin can sign in, and project and user counts are unchanged. If anything fails it puts the previous version back, restarts it, and prints the `bun run restore <stamp> --yes` command for the backup it just took. Read the release notes link it prints before a major upgrade.
+
+**Versions.** The repo default lives in one place, `ARG OVERLEAF_VERSION` in `docker/Dockerfile`. `bun run setup` copies it into `.env`; compose (image tag `<version>-<variant>` and build args) and the Image workflow (tags `<version>`, `<version>-lean`, `<version>-full`, `latest`, `latest-full`) read it from there. A weekly workflow (`bump-overleaf.yml`) opens a PR when a newer release in the same major is out, and Dependabot (`.github/dependabot.yml`) handles GitHub Actions, the bun/rclone/mongo Dockerfile bases, Mongo/Redis/Caddy minors in compose and both `package.json` roots. Pulling such a change never upgrades a running install; `bun run upgrade` does. Old `.env` files with `OVERLEAF_LOCAL_TAG` (e.g. `6.3.0` or `6.3.0-full`) keep working: it still overrides the tag, and `upgrade` moves its version and keeps its suffix.
+
+**Mongo and Redis** are left alone. Before switching, `upgrade` checks the running versions meet the target's minimums (Overleaf 6.x: MongoDB 8.0, Redis 7.4) and stops with instructions if not. Bump them by hand in `docker-compose.yml`, one Mongo major at a time, following upstream's [Updating MongoDB](https://docs.overleaf.com/on-premises/maintenance/updating-mongodb), after a backup.
+
 ## How fast is setup
 
 The Overleaf + TeX Live image is prebuilt by CI (`.github/workflows/image.yml`) and pulled, so setup time is your download speed; restarts take seconds. Measured in CI: upstream Overleaf is 858 MB, the default `lean` image 1.0 GB (347 packages, TeX Live installs in ~25 s), `full` 2.3 GB (3,728 packages, ~5 min). See [TeX Live](#tex-live). If the pull fails, setup builds the chosen image locally: a couple of minutes for `lean`, about 10 for `full`. If you duplicate the repo under another owner, run the Image workflow once and set `OVERLEAF_IMAGE_NAME=ghcr.io/<you>/<repo>` in `.env`.
 
 ## What is in `.env`
 
-Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only; `backup` is appended by `backup:schedule`), `MCP_TOKEN`, `ZOTERO_SECRET` (encrypts stored Zotero API keys), and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_TEXLIVE` (`lean` default, or `full`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG` (overrides the whole tag), `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally), and the `BACKUP_*` / `RCLONE_CONFIG_*` settings from [Backups](#backups).
+Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only; `backup` is appended by `backup:schedule`), `MCP_TOKEN`, `ZOTERO_SECRET` (encrypts stored Zotero API keys), `OVERLEAF_VERSION` (changed by `bun run upgrade`), and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_TEXLIVE` (`lean` default, or `full`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG` (legacy; overrides the whole tag), `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally), and the `BACKUP_*` / `RCLONE_CONFIG_*` settings from [Backups](#backups).
 
 ## The MCP server
 
@@ -175,8 +190,8 @@ The upstream image ships TeX Live's minimal scheme: roughly 150 packages, enough
 
 | Variant | Tag | Packages | What it is |
 | --- | --- | --- | --- |
-| `lean` (default) | `6.3.0` (also `6.3.0-lean`, `latest`) | ~350 | `collection-latexrecommended` + `collection-fontsrecommended` plus a cherry-picked list: biblatex/biber, TikZ/pgfplots, siunitx, booktabs, cleveref, enumitem, algorithm2e/algorithmicx, tcolorbox, mhchem, beamer + metropolis, IEEEtran, acmart, elsarticle, revtex, llncs. See [`docker/texlive/lean.txt`](docker/texlive/lean.txt). |
-| `full` | `6.3.0-full` (also `latest-full`) | ~3,700 | Eight collections: `latexrecommended`, `latexextra`, `fontsrecommended`, `bibtexextra`, `mathscience`, `pictures`, `publishers`, `langenglish` ([`docker/texlive/full.txt`](docker/texlive/full.txt)). |
+| `lean` (default) | `<version>-lean` (also `<version>`, `latest`) | ~350 | `collection-latexrecommended` + `collection-fontsrecommended` plus a cherry-picked list: biblatex/biber, TikZ/pgfplots, siunitx, booktabs, cleveref, enumitem, algorithm2e/algorithmicx, tcolorbox, mhchem, beamer + metropolis, IEEEtran, acmart, elsarticle, revtex, llncs. See [`docker/texlive/lean.txt`](docker/texlive/lean.txt). |
+| `full` | `<version>-full` (also `latest-full`) | ~3,700 | Eight collections: `latexrecommended`, `latexextra`, `fontsrecommended`, `bibtexextra`, `mathscience`, `pictures`, `publishers`, `langenglish` ([`docker/texlive/full.txt`](docker/texlive/full.txt)). |
 
 CI compiles every file in [`docker/samples/`](docker/samples) (biblatex article, Beamer deck, IEEEtran, acmart, elsarticle, revtex, LNCS, TikZ/pgfplots figure, siunitx table, fontspec under XeLaTeX and LuaLaTeX) inside each image before publishing it; `bun run test:texlive [image] [--json]` runs the same check locally.
 
@@ -196,7 +211,8 @@ Community Edition runs LaTeX compiles without a sandbox. Anyone who can compile 
 ## Layout
 
 - `package.json` / `scripts/cli.ts`: every `bun run` task. `scripts/email.ts`: `email:setup` / `email:test`. `scripts/e2e.ts`, `scripts/e2e-email.ts`: the hosted install and SMTP checks CI runs (`docker/mailpit.ci.yml` is CI's mail catcher).
-- `docker-compose.yml`: Overleaf (6.3.0 + TeX Live), Mongo replica set, Redis; plus `mcp` and `caddy` under the `hosted` profile and `backup` under the `backup` profile. Data lives in named volumes.
+- `docker-compose.yml`: Overleaf (`OVERLEAF_VERSION` + TeX Live), Mongo replica set, Redis; plus `mcp` and `caddy` under the `hosted` profile and `backup` under the `backup` profile. Data lives in named volumes.
+- `scripts/upgrade.ts`: `bun run upgrade` and the weekly default bump.
 - `scripts/backup.ts` + `docker/backup/`: backup, restore and the scheduled backup container (mongo tools + rclone).
 - `docker/Dockerfile`: TeX Live on the upstream image, package lists in `docker/texlive/{lean,full}.txt`, test documents in `docker/samples/`. `docker/Caddyfile`: HTTPS, `/mcp*` and `/.well-known/oauth-*` routing to the MCP server.
 - `mcp-client/`: the MCP server (fork of [overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp)), run from TypeScript source by bun.

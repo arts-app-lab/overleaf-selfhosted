@@ -11,7 +11,10 @@
 #   TEXLIVE_VARIANT   lean (default) or full: the package list in texlive/<variant>.txt
 #   TEXLIVE_PACKAGES  space separated tlmgr packages or collections added to the variant
 #   TEXLIVE_SCHEME    e.g. scheme-full; when set it is installed instead of all of the above
-ARG OVERLEAF_IMAGE=sharelatex/sharelatex:6.3.0
+# OVERLEAF_VERSION: the repo's single source of truth for the Overleaf release
+# (setup copies it to .env, image.yml tags with it, `bun run upgrade` moves installs).
+ARG OVERLEAF_VERSION=6.3.0
+ARG OVERLEAF_IMAGE=sharelatex/sharelatex:${OVERLEAF_VERSION}
 FROM ${OVERLEAF_IMAGE}
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

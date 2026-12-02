@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { emailConfigured, emailSetup, emailTest } from "./email.ts";
 import { backupTasks, withProfile } from "./backup.ts";
+import { currentVersion, jsonTask, sharelatexImage, upgrade } from "./upgrade.ts";
 import { zoteroTasks } from "./zotero.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -112,12 +113,14 @@ async function waitReady() {
 async function up() {
   const env = readEnv();
   if (!env.OVERLEAF_INVITE_TOKEN_SECRET) die("No .env yet. Run: bun run setup");
+  // .env files from before OVERLEAF_VERSION existed: pin them to what they run now.
+  if (!env.OVERLEAF_VERSION) setEnv({ OVERLEAF_VERSION: currentVersion(env) });
   const custom = env.TEXLIVE_PACKAGES || env.TEXLIVE_SCHEME || env.OVERLEAF_IMAGE;
   if (custom) {
     console.log("Custom TeX Live or base image in .env: building the image locally (slow).");
     await $`docker compose build sharelatex`;
   } else {
-    const img = (await $`docker compose config --images sharelatex`.text()).trim();
+    const img = await sharelatexImage();
     const pulled = await $`docker compose pull --quiet sharelatex`.nothrow();
     if (pulled.exitCode !== 0) {
       const have = await $`docker image inspect ${img}`.quiet().nothrow();
@@ -222,6 +225,7 @@ async function setup(args: string[]) {
     MCP_TOKEN: env.MCP_TOKEN ?? secret(32),
     ZOTERO_SECRET: env.ZOTERO_SECRET ?? secret(32),
     OVERLEAF_TEXLIVE: texlive ?? env.OVERLEAF_TEXLIVE,
+    OVERLEAF_VERSION: currentVersion(env),
   };
   const d = domain ?? env.OVERLEAF_DOMAIN;
   if (d) {
@@ -325,6 +329,7 @@ async function texlive(argv: string[]) {
   console.log(`Installed ${pkgs.join(" ")} into the running container only.\nNext step: ${next}`);
 }
 
+const backups = backupTasks({ ROOT, ENV, readEnv, setEnv, flag, die, waitReady });
 const tasks: Record<string, (args: string[]) => Promise<unknown> | unknown> = {
   setup,
   up,
@@ -335,7 +340,8 @@ const tasks: Record<string, (args: string[]) => Promise<unknown> | unknown> = {
     mcpConfig();
   },
   "user:add": userAdd,
-  ...backupTasks({ ROOT, ENV, readEnv, setEnv, flag, die, waitReady }),
+  ...backups,
+  upgrade: (a) => upgrade(a, { readEnv, setEnv, backup: jsonTask(backups.backup) }),
   reset,
   texlive,
   "mcp:config": mcpConfig,
