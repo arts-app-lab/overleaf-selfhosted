@@ -11,7 +11,7 @@ jobs:
     name: MCP server (unit, typecheck, startup)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with: {bun-version: 1.4.4}
       - run: bun install --frozen-lockfile && bun install --cwd mcp-client --frozen-lockfile
@@ -37,7 +37,7 @@ jobs:
     permissions:
       contents: write # release on main
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with: {bun-version: 1.4.4}
       - run: bun install --cwd extension --frozen-lockfile
@@ -46,7 +46,7 @@ jobs:
       - run: bun run extension:zip
       - name: Lint the Firefox build (addons-linter)
         run: bunx web-ext@8.10.0 lint --source-dir extension/dist/firefox --no-config-discovery
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: overleaf-zotero-extension
           path: extension/dist/overleaf-zotero-*.zip
@@ -69,7 +69,7 @@ jobs:
     name: Compose, Dockerfiles
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate docker-compose.yml (local and hosted)
         run: |
           export OVERLEAF_INVITE_TOKEN_SECRET=ci MCP_TOKEN=ci OVERLEAF_VERSION=$(sed -n 's/^ARG OVERLEAF_VERSION=//p' docker/Dockerfile)
@@ -84,15 +84,15 @@ jobs:
           test "$(OVERLEAF_HTTPS_PORT=8443 OVERLEAF_HTTP_PORT=8080 COMPOSE_PROFILES=hosted docker compose config --format json | jq -c '[.services.caddy.ports[] | [.published, .target]]')" = '[["8080",8080],["8443",8443]]'
       - name: Shellcheck docker/backup/backup.sh
         run: shellcheck docker/backup/backup.sh
-      - uses: hadolint/hadolint-action@v3.1.0
+      - uses: hadolint/hadolint-action@v3.5.0
         with:
           dockerfile: docker/Dockerfile
           # DL3006: the base image tag comes from a build arg (ARG OVERLEAF_VERSION)
           ignore: DL3003,DL3006,DL3008,SC2086
-      - uses: hadolint/hadolint-action@v3.1.0
+      - uses: hadolint/hadolint-action@v3.5.0
         with:
           dockerfile: mcp-client/Dockerfile
-      - uses: hadolint/hadolint-action@v3.1.0
+      - uses: hadolint/hadolint-action@v3.5.0
         with:
           dockerfile: docker/backup/Dockerfile
 
@@ -101,7 +101,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with: {bun-version: 1.4.4}
       - run: bun install --frozen-lockfile
