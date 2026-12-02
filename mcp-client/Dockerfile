@@ -7,6 +7,7 @@ COPY tsconfig.json ./
 COPY src ./src
 ENV MCP_PORT=8765 OVERLEAF_HOME_DIR=/data
 EXPOSE 8765
-RUN mkdir -p /data && chown bun:bun /data
-USER bun
+# Numeric ids (hadolint DL3066): 1000:1000 is the bun user in oven/bun.
+RUN mkdir -p /data && chown 1000:1000 /data
+USER 1000:1000
 CMD ["bun", "src/http.ts"]

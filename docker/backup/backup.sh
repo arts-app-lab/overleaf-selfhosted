@@ -25,6 +25,12 @@ backup_once() {
   flock 9
   local stamp tmp owner
   stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
+  # A backup that just finished under the lock (e.g. the scheduled one) can share
+  # this second; mv into its directory would nest instead of writing a new one.
+  while [ -e "$OUT/$stamp" ]; do
+    sleep 1
+    stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
+  done
   tmp="$OUT/.partial-$stamp"
   rm -rf "$OUT"/.partial-*
   mkdir -p "$tmp"

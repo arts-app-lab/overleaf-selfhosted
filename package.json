@@ -8,6 +8,7 @@
     "up": "bun scripts/cli.ts up",
     "down": "bun scripts/cli.ts down",
     "status": "bun scripts/cli.ts status",
+    "doctor": "bun scripts/cli.ts doctor",
     "logs": "bun scripts/cli.ts logs",
     "user:add": "bun scripts/cli.ts user:add",
     "backup": "bun scripts/cli.ts backup",

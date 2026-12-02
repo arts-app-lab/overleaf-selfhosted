@@ -1,0 +1,33 @@
+# overleaf-selfhosted
+
+> Self-hosted Overleaf Community Edition in Docker (TeX Live included) plus an MCP server, so Claude or any MCP client can list, read, edit, compile and manage LaTeX projects and keep a Zotero library in sync. Every operation is `bun run <task>` (scripts/cli.ts); tasks are non-interactive and most take `--json`. Needs Docker (Compose v2) and Bun. No ssh.
+
+Local mode runs everything on 127.0.0.1 with the MCP over stdio (`.mcp.json`). Hosted mode (`bun run setup --domain <domain>`) adds Caddy (HTTPS, Let's Encrypt) and the MCP server at `https://<domain>/mcp` with OAuth per Overleaf user. Secrets live in the gitignored `.env`; never print or commit it, `MCP_TOKEN` or `OVERLEAF_PASSWORD`.
+
+## Docs
+
+- [AGENTS.md](AGENTS.md): instructions for coding agents (setup, connecting Claude, day-to-day tasks, backups, upgrades, Zotero, code layout)
+- [README.md](README.md): the human guide (hosting, tasks table, email, backups, upgrading, TeX Live, security)
+- [Claude Code skill](.claude/skills/overleaf-selfhosted/SKILL.md): step-by-step recipes
+- [mcp-client/README.md](mcp-client/README.md): the MCP server, its tools and endpoints
+- [.env.example](.env.example): every `.env` setting
+
+## Key tasks
+
+- `bun run --silent doctor --json`: health check; each check is `{name, ok, detail, fix}` with the exact command to fix it; exit 1 on failure. Run it first.
+- `bun run setup [--domain <d>] [--email <e>] [--port <p>] [--https-port <p>] [--http-port <p>] [--texlive lean|full]`: install or reconfigure
+- `bun run up` / `bun run down` / `bun run status` / `bun run logs [service]`
+- `bun run mcp:config [--json]`: how to connect Claude Code, claude.ai connectors and Desktop
+- `bun run user:add <email>`: create a user, prints a set-password link
+- `bun run backup:schedule --every 6h --keep 14 --json`, `bun run backup:now --json`, `bun run backup:list --json`, `bun run restore <stamp|latest> --yes --json`
+- `bun run --silent upgrade --dry-run --json`, then `bun run --silent upgrade --json`
+- `bun run texlive <file.sty> --json`: install a missing LaTeX package
+- `printf '%s' "$KEY" | bun run zotero:link --project <name> --api-key-stdin --json`, `bun run zotero:status --json`
+- `bun run test` (unit + typecheck), `bun run extension:test`, `bun run test:e2e` (after a hosted setup)
+
+## Optional
+
+- [docker-compose.yml](docker-compose.yml): services; values come from `.env`
+- [scripts/cli.ts](scripts/cli.ts): every task
+- [extension/](extension/): Zotero search browser extension
+- [.github/workflows/ci.yml](.github/workflows/ci.yml): CI, including a full hosted install

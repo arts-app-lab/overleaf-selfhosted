@@ -12,6 +12,8 @@ On a Linux server with Docker, DNS for your domain pointing at it, and ports 80/
 bun run setup --domain overleaf.example.com
 ```
 
+Ports 80/443 already taken (on macOS, Tailscale often holds 443)? Add `--https-port 8443` (and `--http-port 8080`); the URL becomes `https://<domain>:8443`. Let's Encrypt needs the real 80/443, so a moved port suits `--domain localhost`, internal names (Caddy's local CA) or a forwarder that maps 443 to it.
+
 That starts Overleaf, Mongo and Redis, Caddy with an automatic Let's Encrypt certificate, and the MCP server at `https://overleaf.example.com/mcp`. It creates the admin account and prints the MCP connection details.
 
 Everyone connects with the URL alone and signs in with **their own Overleaf account** (OAuth), so the MCP acts as them and sees only their projects:
@@ -23,7 +25,7 @@ Everyone connects with the URL alone and signs in with **their own Overleaf acco
 
 Add people with `bun run user:add someone@example.com`; it prints a link where they set their password (no mail server needed). To have Overleaf email invites and password links instead, see [Email](#email-optional).
 
-**Using an AI agent to set this up?** Open Claude Code (or another agent) in the repo and say "set this up". [AGENTS.md](AGENTS.md) has its instructions.
+**Using an AI agent to set this up?** Open Claude Code (or another agent) in the repo and say "set this up". [AGENTS.md](AGENTS.md) has its instructions, Claude Code also picks up the in-repo skill in [.claude/skills/overleaf-selfhosted](.claude/skills/overleaf-selfhosted/SKILL.md), and [llms.txt](llms.txt) is the short map.
 
 ## Run it just for yourself
 
@@ -37,7 +39,8 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 
 | Task | Command |
 | --- | --- |
-| First install (local, or `--domain d` to host; `--email`, `--port` optional) | `bun run setup` |
+| First install (local, or `--domain d` to host; `--email`, `--port`, `--https-port`, `--http-port` optional) | `bun run setup` |
+| Health check: Docker, `.env`, containers, web, MCP, TLS, ports, backups, Zotero; prints the fix for each failure (`--json`) | `bun run doctor` |
 | Start / apply `.env` changes | `bun run up` |
 | Stop | `bun run down` |
 | Containers and MCP connection details | `bun run status` |
@@ -123,11 +126,11 @@ The Overleaf + TeX Live image is prebuilt by CI (`.github/workflows/image.yml`) 
 
 ## What is in `.env`
 
-Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` (hosted only; `backup` is appended by `backup:schedule`), `MCP_TOKEN`, `ZOTERO_SECRET` (encrypts stored Zotero API keys), `OVERLEAF_VERSION` (changed by `bun run upgrade`), and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_TEXLIVE` (`lean` default, or `full`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG` (legacy; overrides the whole tag), `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally), and the `BACKUP_*` / `RCLONE_CONFIG_*` settings from [Backups](#backups).
+Written by `bun run setup`, gitignored, owner-only. `OVERLEAF_INVITE_TOKEN_SECRET`, `OVERLEAF_PORT`, `OVERLEAF_SITE_URL`, `OVERLEAF_DOMAIN` + `COMPOSE_PROFILES=hosted` and optionally `OVERLEAF_HTTPS_PORT` / `OVERLEAF_HTTP_PORT` (hosted only; `backup` is appended by `backup:schedule`), `MCP_TOKEN`, `ZOTERO_SECRET` (encrypts stored Zotero API keys), `OVERLEAF_VERSION` (changed by `bun run upgrade`), and the admin `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD` the MCP server signs in with. Optional: the `OVERLEAF_EMAIL_*` SMTP settings and `EMAIL_CONFIRMATION_DISABLED` (written by `bun run email:setup`), `OVERLEAF_TEXLIVE` (`lean` default, or `full`), `OVERLEAF_IMAGE_NAME`, `OVERLEAF_LOCAL_TAG` (legacy; overrides the whole tag), `TEXLIVE_PACKAGES`, `TEXLIVE_SCHEME`, `OVERLEAF_IMAGE` (the last three make `up` build locally), and the `BACKUP_*` / `RCLONE_CONFIG_*` settings from [Backups](#backups).
 
 ## The MCP server
 
-Tools: status, list/select/create/rename/delete/download projects, invite collaborators, list/read/grep/write/edit/delete files, read images, history, diff, restore, compile and compile log, reference check, word count. Details in [mcp-client/README.md](mcp-client/README.md).
+Tools: status, list/select/create/rename/delete/download projects, invite collaborators, list/read/grep/write/edit/delete files, read images, history, diff, restore, compile and compile log, reference check, word count, and Zotero link/sync/search/cite. Details in [mcp-client/README.md](mcp-client/README.md).
 
 Locally it runs over stdio, signs in as the admin with the password from `.env` and renews its own session.
 
@@ -217,8 +220,8 @@ Community Edition runs LaTeX compiles without a sandbox. Anyone who can compile 
 - `docker/Dockerfile`: TeX Live on the upstream image, package lists in `docker/texlive/{lean,full}.txt`, test documents in `docker/samples/`. `docker/Caddyfile`: HTTPS, `/mcp*` and `/.well-known/oauth-*` routing to the MCP server.
 - `mcp-client/`: the MCP server (fork of [overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp)), run from TypeScript source by bun.
 - `extension/`: the Zotero search browser extension (Manifest V3, TypeScript, bundled by `bun build`).
-- `server/`: optional submodule of overleaf/overleaf for reading server code; not used at runtime.
+- Overleaf's own source is not vendored; read it at [overleaf/overleaf](https://github.com/overleaf/overleaf) (match the tag to `OVERLEAF_VERSION`).
 
 ## License
 
-Root files are MIT (see [LICENSE](LICENSE)). `mcp-client/` is MIT, forked from MarvelCollin/overleaf-claude-mcp. `server/` is Overleaf's AGPL-3.0 source. The official Overleaf image has its own terms.
+Root files are MIT (see [LICENSE](LICENSE)). `mcp-client/` is MIT, forked from MarvelCollin/overleaf-claude-mcp. The official Overleaf image has its own terms.

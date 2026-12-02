@@ -1,192 +1,27 @@
-# overleaf-mcp-selfhosted
+# Overleaf MCP server (self-hosted)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
-[![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-server-8A2BE2.svg)](https://modelcontextprotocol.io)
+The MCP server for the self-hosted Overleaf Community Edition in this repository. Claude (or any MCP client) can list projects, read and edit LaTeX, compile, read the log, pull the PDF, look at history, and keep a Zotero library in sync.
 
-> **This is a fork.** It is the MCP server for the self-hosted Overleaf Community Edition in the [parent folder](../README.md), based on [MarvelCollin/overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp). It signs in with the local admin email and password instead of a browser cookie, renews its own session, and adds project management tools. It is not published to npm. Everything in the upstream tutorial about overleaf.com, cookies and `npx` still works but is not the normal path here; see [Self-hosted use](#self-hosted-use) first.
+**Setting it up or connecting a client? Start at the root: [README](../README.md) for people, [AGENTS.md](../AGENTS.md) for coding agents.** Everything is a `bun run <task>` at the repository root; there is nothing to install or build here by hand.
 
-Connect Claude to your Overleaf account. Claude can list your projects, pick one, read the LaTeX and the figures, edit files, compile, and pull the PDF back.
+It is a fork of [MarvelCollin/overleaf-claude-mcp](https://github.com/MarvelCollin/overleaf-claude-mcp), changed to sign in to the local instance with the admin email and password from the root `.env` (or, hosted, as each person through OAuth), to renew its own session, and to add project management and Zotero tools. It runs from TypeScript source with [bun](https://bun.sh); it is not published to npm.
 
-Overleaf has no public API on the free tier: the Git bridge and Dropbox sync are Premium features. So this server speaks the same internal HTTP and socket endpoints the Overleaf web app uses, authenticated with a browser session you create once. Every endpoint was read out of Overleaf's own JavaScript bundle and then exercised against a live account. See [Verified endpoints](#verified-endpoints).
+## How it runs
 
----
+| Mode | Started by | Transport | Signs in as |
+| --- | --- | --- | --- |
+| Local | Claude Code from the repo root, via `.mcp.json` (`bun mcp-client/src/index.ts`) | stdio | the admin in the root `.env` |
+| Hosted | the `mcp` container (`bun run setup --domain <domain>`), behind Caddy at `https://<domain>/mcp` | streamable HTTP (`src/http.ts`) | each person via OAuth, or the admin with `MCP_TOKEN` |
 
-## Self-hosted use
+`bun run mcp:config` at the root prints the exact client settings for your install. `bun run doctor` checks that it is reachable.
 
-With the stack in the parent folder, `bun run setup` at the repository root does everything: it starts Overleaf, creates an admin account, writes `OVERLEAF_EMAIL` and `OVERLEAF_PASSWORD` into the root `.env`, and builds this server. The root `.mcp.json` registers it for Claude Code with `OVERLEAF_BASE_URL=http://127.0.0.1:8600` and `OVERLEAF_HOME_DIR=.session`.
+How a local session comes to exist:
 
-How a session comes to exist:
+1. On the first tool call the server reads `.env` from its working directory (the repo root) and signs in with `OVERLEAF_EMAIL` / `OVERLEAF_PASSWORD`.
+2. The `overleaf.sid` cookie Overleaf returns is stored in `.session/session.json`.
+3. When Overleaf answers with a login redirect, the server signs in again once and retries. A cookie due to expire within twelve hours is renewed before use. Logins are limited to three a minute so a wrong password cannot loop.
 
-1. On the first tool call the server reads `.env` from its working directory and signs in with the email and password.
-2. The `overleaf.sid` cookie Overleaf returns is stored in `.session/session.json`. The browser cookie flows store it in the same place, so `overleaf_status` and `overleaf_set_session` work unchanged.
-3. When Overleaf answers any request with a login redirect, the server signs in again once and retries the request. A cookie due to expire within twelve hours is renewed before it is used. Logins are limited to three a minute so a wrong password cannot loop.
-
-From a terminal, the same login is:
-
-```bash
-npm run login:password
-```
-
-To force a fresh login, delete `.session/session.json`. To point at a different instance, change `OVERLEAF_BASE_URL` in `.mcp.json` or `.env`.
-
-Extra tools in this fork: `overleaf_create_project`, `overleaf_rename_project`, `overleaf_delete_project`, `overleaf_download_project` and `overleaf_invite_collaborator`. Invites work without outgoing email as long as the invitee already has an account on the instance: the invite shows up on their project dashboard.
-
----
-
-## Tutorial (upstream, overleaf.com)
-
-### What you need
-
-- Node 20 or newer (`node -v`)
-- Chrome or Edge installed
-- An Overleaf account, free tier is fine
-- Claude Code (`claude --version`) or Claude Desktop
-
-### Installing
-
-This fork is not on npm. It runs from source with bun: `bun install` here, or let the root `bun run setup` do it. The server also reads `OVERLEAF_SESSION_COOKIE` at startup: when that value differs from the saved session, it is verified against Overleaf and saved, which is how the cookie flows below hand a session over without a terminal.
-
-### Step 1: Run setup
-
-From this folder, on Windows:
-
-```bash
-setup.cmd
-```
-
-On macOS or Linux:
-
-```bash
-./setup.sh
-```
-
-Setup runs five steps and prints each one:
-
-1. Installs dependencies
-2. Builds to `dist/`
-3. Checks for a working Overleaf session. If there isn't one, it asks you to paste a session cookie
-4. Reads one of your real projects back, to prove the connection works
-5. Offers to register the server with Claude Code
-
-> **Want Claude to set this up for you?** Tell it: *"set up overleaf-claude-mcp, read AGENTS.md first"*. It runs `npm run agent-setup`, which handles everything non interactively and asks you at most one question. [AGENTS.md](AGENTS.md) covers every case including headless servers.
-
-### Step 2: Get a session
-
-On a self-hosted instance with `OVERLEAF_EMAIL` and `OVERLEAF_PASSWORD` set, the server signs in by itself and you can skip this. Otherwise setup asks you to paste a session cookie:
-
-```bash
-OVERLEAF_SESSION_COOKIE="paste_the_value_here" npm run login:paste
-```
-
-Get the value from any browser where you are already signed in: open `https://www.overleaf.com/project`, press F12, go to Application, expand Cookies, select the Overleaf origin, and copy the whole Value of `overleaf_session2`. It is long and starts with `s%3A`. The cookie is verified against Overleaf before anything is saved.
-
-Once the session is confirmed against `/project`, the cookies are saved to `~/.overleaf-claude-mcp/session.json`. A session lasts about five days; `overleaf_status` tells you how long is left.
-
-That file is equivalent to full access to your Overleaf account. It is gitignored, and written with `0600` permissions on macOS and Linux. On Windows those permission bits are ignored, so the file is only as private as your user profile folder. Do not share it and do not commit it.
-
-### Setting up over SSH, with no browser on the server
-
-You do not log in on the server. There is nothing to install there and no browser to open. You borrow the login you already have on your own machine.
-
-On your laptop, in a browser already signed in to Overleaf:
-
-1. Open `https://www.overleaf.com/project`
-2. Press F12
-3. Application on Chrome, Brave and Edge, or Storage on Firefox
-4. Expand Cookies, select the Overleaf origin
-5. Click the row named `overleaf_session2` and copy the whole Value
-
-In your SSH session:
-
-```bash
-npm run login:paste
-```
-
-It prompts, you paste, it checks the cookie against Overleaf and saves it. That is the entire process.
-
-If you are running it non interactively, pass the value as an environment variable instead:
-
-```bash
-OVERLEAF_SESSION_COOKIE="s%3A...." npm run login:paste
-```
-
-The cookie is verified before anything is written, so a truncated or expired paste fails immediately with a clear message rather than half working later. It is never printed back to you or written to logs. Sessions last about five days; repeat this when it lapses.
-
-### Step 3: Let setup register the server
-
-At step 5 you get a prompt:
-
-```
-      Register this server with Claude Code now? [y/N]
-```
-
-Answer `y`. That runs:
-
-```bash
-claude mcp add overleaf -- node C:/CoolYEAH/overleaf-claude-mcp/dist/index.js
-```
-
-If you skipped it, or you use a different client, register by hand. For **Claude Code**, run the command above. For **Claude Desktop**, edit `%APPDATA%\Claude\claude_desktop_config.json` on Windows or `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS:
-
-```json
-{
-  "mcpServers": {
-    "overleaf": {
-      "command": "node",
-      "args": ["C:/CoolYEAH/overleaf-claude-mcp/dist/index.js"]
-    }
-  }
-}
-```
-
-### Updating
-
-Pull the repository, run `bun install` in this folder, then restart Claude. (Upstream needed a rebuild of `dist/`; this fork runs from source.)
-
-Either way a restart is required, because MCP servers are only loaded when the client starts. Your Overleaf session is not affected by an update; it lives in `~/.overleaf-claude-mcp/`, outside the code.
-
-### Step 4: Restart Claude
-
-MCP servers are only picked up at startup. Quit and reopen Claude Code or Claude Desktop.
-
-Confirm it loaded:
-
-```bash
-claude mcp list
-```
-
-You should see `overleaf` listed as connected. Inside a Claude Code session, `/mcp` shows the same thing.
-
-### Step 5: Use it
-
-Just ask in plain language. Claude picks the tools itself.
-
-```
-List my Overleaf projects
-```
-```
-Select the Efficient Reasoning project
-```
-```
-Read sections/methodology.tex
-```
-```
-In sections/results.tex, change "Table 1" to "Table~\ref{tab:main}"
-```
-```
-Compile it and tell me what the LaTeX errors are
-```
-```
-Show me figures/fig1.png
-```
-```
-Save the compiled PDF to C:/tmp/paper.pdf
-```
-
-Pick a project once and it sticks. The selection is stored in `~/.overleaf-claude-mcp/state.json` and survives restarts, so every later request applies to that project until you switch. To work on a different project in one request without switching, name it: "read main.tex from my thesis project".
-
----
+To force a fresh login, delete `.session/session.json`.
 
 ## How to trigger it
 
@@ -230,17 +65,22 @@ If Claude does not reach for the tools, the usual causes are: you did not restar
 | `overleaf_check` | Dangling `\ref`, undefined `\cite`, duplicate labels, uncited entries |
 | `overleaf_download_pdf` | Compile and save the PDF |
 | `overleaf_word_count` | Compiled word count |
+| `zotero_link` | Keep a `.bib` file in a project in sync with a Zotero library or collection |
+| `zotero_status` | Links, item counts, last sync and last error |
+| `zotero_sync_now` | Pull Zotero changes now |
+| `zotero_search` | Search the linked library |
+| `zotero_cite` | Return `\cite{key}` for an item (and make sure it is in the `.bib`) |
+| `zotero_unlink` | Stop syncing; the `.bib` stays |
 
 `overleaf_select_project` takes a project id or any part of a project name. If the name matches more than one project it lists the candidates instead of guessing. `overleaf_delete` refuses to run unless `confirm` is true, so Claude cannot delete a file by accident.
 
 #### Edits are checked for silent damage
 
-`overleaf_write_file` and `overleaf_edit_file` compare the file before and after every write and report anything that changed beyond wording: a number that moved or vanished, a dropped `\cite`, `
-ef` or `\label`, an unbalanced `egin`. Rewording a paragraph passes silently. Losing a figure from a table, or a citation from a sentence, comes back as a warning on the tool result, so a prose edit cannot quietly corrupt a manuscript.
+`overleaf_write_file` and `overleaf_edit_file` compare the file before and after every write and report anything that changed beyond wording: a number that moved or vanished, a dropped `\cite`, `\ref` or `\label`, an unbalanced `\begin`. Rewording a paragraph passes silently. Losing a figure from a table, or a citation from a sentence, comes back as a warning on the tool result, so a prose edit cannot quietly corrupt a manuscript.
 
 #### Refreshing an expired session without leaving Claude
 
-A session lasts about five days. When it expires, paste a fresh `overleaf_session2` value and ask Claude to call `overleaf_set_session`. The cookie is verified against Overleaf before it replaces the stored one, the running server picks it up immediately, and nothing has to be restarted or edited by hand.
+With `OVERLEAF_EMAIL` and `OVERLEAF_PASSWORD` set (the normal self-hosted case) the server signs in again by itself and you never need this. Otherwise, paste a fresh session cookie (`overleaf.sid` on a self-hosted instance) and ask Claude to call `overleaf_set_session`. The cookie is verified against Overleaf before it replaces the stored one, and nothing has to be restarted.
 
 #### Reading a large compile log
 
@@ -274,33 +114,12 @@ Narrow it with `severity`, `kind` and `file`, and page through it with `limit` a
 
 ## Troubleshooting
 
-**Anything failing at all** — ask Claude for `overleaf_status` first. It reports whether the session is alive, when it expires, and what is selected, which usually identifies the problem immediately.
+Start with `bun run doctor` at the repo root: it checks Docker, `.env`, the containers, the web UI, the MCP server, TLS and ports, and prints the exact `bun run ...` fix for anything that fails.
 
-**Every tool returns a login redirect on the self-hosted stack** — the password login failed or the stack is down. Check `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8600/login` prints `200`, then check both `OVERLEAF_EMAIL` and `OVERLEAF_PASSWORD` are in the root `.env`. Deleting `.session/session.json` forces a fresh login.
-
-**"No Overleaf session at ..."** — you have not signed in yet, or the session expired. Fastest fix from inside Claude: copy a fresh `overleaf_session2` cookie and ask Claude to call `overleaf_set_session` with it. Otherwise run `setup.cmd` again.
-
-**Session reuse says your browser is not signed in** — the browser was still running, so its cookie database was locked and could not be read. Close it completely, including any tray icon or "keep running in background" instance, then retry.
-
-**Claude does not see the tools** — you did not restart Claude after registering. Check `claude mcp list`.
-
-**A tool suddenly fails** — Overleaf may have changed an endpoint. Run `npm run recon`, which probes each endpoint read-only and tells you exactly which call broke.
-
-**Check your setup from the terminal, without Claude:**
-
-```bash
-npm run read -- "Efficient Reasoning"
-```
-
-Prints the file tree and every section heading of the matching project. Add a path to dump a single file:
-
-```bash
-npm run read -- "Efficient Reasoning" sections/methodology.tex
-```
-
-**Re-run setup any time.** It reuses a working session and re-verifies the connection, so it doubles as a health check.
-
----
+- **Anything failing inside Claude:** call `overleaf_status`. It reports whether the session is alive, when it expires, and what is selected.
+- **Every tool returns a login redirect:** the stack is down or the admin login in `.env` is wrong. `bun run doctor`, then `bun run up`. Deleting `.session/session.json` forces a fresh login.
+- **Claude does not see the tools:** restart Claude after adding the server (`claude mcp list`, or `/mcp` in Claude Code).
+- **A tool suddenly fails on one endpoint:** Overleaf may have changed it. `bun run recon` (in this folder) probes each endpoint read-only and names the call that broke.
 
 ## How it works
 
@@ -356,22 +175,20 @@ Confirmed live against a real account, not assumed:
 
 ## Scripts
 
+Run in this folder (`cd mcp-client`). The root `bun run test` runs `test` and `typecheck` for you.
+
 | Command | What it does |
 | --- | --- |
-| `setup.cmd` / `./setup.sh` | Full setup from scratch |
-| `npm run setup` | Same, assuming dependencies are installed |
-| `npm run agent-setup` | Non interactive setup for agents, prints `RESULT` and `NEXT_ACTION` |
-| `npm run login:paste` | Paste a session cookie |
-| `npm run login:password` | Sign in to a self-hosted instance with `OVERLEAF_EMAIL` and `OVERLEAF_PASSWORD` |
-| `npm run mcp-check` | Drive the built server as a real MCP client and assert 19 behaviours |
-| `npm run read -- "<project>"` | Inspect a project from the terminal |
-| `npm run recon` | Read-only probe of every endpoint |
-| `npm run smoke` | End-to-end write test in a throwaway project |
-| `npm run live-check` | Self-hosted end to end: create a project, compile a TikZ document, rename, zip, invite, trash, and prove the password re-login |
+| `bun run test` | Offline parser/checker assertions, the OAuth flow against a fake Overleaf, Zotero sync against a mock API |
 | `bun run typecheck` | Type-check the sources |
-| `npm test` | Offline parser and checker assertions, no network, no credentials |
-
-`npm run smoke` creates a project called `claude-mcp-smoketest`, then exercises write, overwrite, image upload, rename, move, delete and compile. It leaves the project in your account so you can inspect it. Trash it when you are done.
+| `bun scripts/verify-startup.mjs` | Start the server over stdio and check every expected tool is registered (CI runs this) |
+| `bun run recon` | Read-only probe of every endpoint (needs the stack running) |
+| `bun run mcp-check` | Drive the server as a real MCP client |
+| `bun run smoke` | End-to-end write test in a throwaway project (`claude-mcp-smoketest`, left behind) |
+| `bun run live-check` | Self-hosted end to end: create, TikZ compile, rename, zip, invite, trash, password re-login |
+| `bun run feature-check` | Creates its own project and asserts compile, log, check |
+| `bun run read -- "<project>" [path]` | Print a project's tree and section headings, or one file |
+| `bun run start:http` | The hosted HTTP server, for local debugging |
 
 ## Configuration
 
@@ -379,11 +196,11 @@ All optional. A `.env` in the server's working directory is loaded on startup; w
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `OVERLEAF_BASE_URL` | `https://www.overleaf.com` | Point at a self-hosted instance (the root `.mcp.json` sets `http://127.0.0.1:8600`) |
+| `OVERLEAF_BASE_URL` | `http://127.0.0.1:$OVERLEAF_PORT` when the root `.env` is loaded | The Overleaf instance to talk to. The hosted `mcp` container uses `http://sharelatex` |
 | `OVERLEAF_EMAIL` | unset | With `OVERLEAF_PASSWORD`, sign in to a self-hosted instance and renew the session automatically |
 | `OVERLEAF_PASSWORD` | unset | See above. Written by `bun run setup` in the repo root |
 | `OVERLEAF_SESSION_COOKIE` | unset | A browser session cookie to adopt at startup |
-| `OVERLEAF_HOME_DIR` | `~/.overleaf-claude-mcp` | Where the session and selection live |
+| `OVERLEAF_HOME_DIR` | `~/.overleaf-claude-mcp` | Where the session and selection live (the root `.mcp.json` sets `.session`) |
 | `OVERLEAF_SESSION_FILE` | `$OVERLEAF_HOME_DIR/session.json` | |
 | `OVERLEAF_MAX_READ_CHARS` | `60000` | Point at which `overleaf_read_file` returns an outline instead |
 | `OVERLEAF_COMPILE_TTL_MS` | `120000` | How long a compile result is reused before recompiling |
@@ -400,4 +217,4 @@ All optional. A `.env` in the server's working directory is loaded on startup; w
 
 ## Limits
 
-None of this is a supported API, and Overleaf can change it at any time. Use it against your own account. Real time collaborative editing is not implemented: writes replace a whole document rather than sending character level operations, so avoid writing to a file while someone else is typing in it.
+None of this is a supported API, and Overleaf can change it at any time. Use it against your own instance. Real time collaborative editing is not implemented: writes replace a whole document rather than sending character level operations, so avoid writing to a file while someone else is typing in it.

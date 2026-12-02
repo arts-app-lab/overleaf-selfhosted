@@ -7,27 +7,57 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 const ROOT = path.resolve(fileURLToPath(import.meta.url), "../..");
 const ENTRY = process.env.OVERLEAF_MCP_ENTRY ?? path.join(ROOT, "src", "index.ts");
 
+// Every tool registered in src/tools/*.ts. Keep in sync: the check below also
+// fails on a registered tool missing from this list.
 const EXPECTED = [
+  // projects.ts
   "overleaf_status",
+  "overleaf_set_session",
+  "overleaf_project_url",
   "overleaf_list_projects",
   "overleaf_select_project",
+  "overleaf_current_project",
   "overleaf_create_project",
   "overleaf_rename_project",
   "overleaf_delete_project",
   "overleaf_download_project",
   "overleaf_invite_collaborator",
+  // files.ts
   "overleaf_list_files",
   "overleaf_read_file",
   "overleaf_read_image",
+  "overleaf_download_file",
   "overleaf_grep",
+  // editing.ts
   "overleaf_write_file",
   "overleaf_edit_file",
+  "overleaf_upload_file",
+  "overleaf_create_folder",
+  "overleaf_rename",
+  "overleaf_move",
   "overleaf_delete",
+  // history.ts
   "overleaf_history",
+  "overleaf_file_at_version",
   "overleaf_diff",
   "overleaf_restore_file",
+  // compile.ts
   "overleaf_compile",
+  "overleaf_compile_log",
+  "overleaf_check",
+  "overleaf_download_pdf",
+  "overleaf_word_count",
+  // zotero.ts
+  "zotero_link",
+  "zotero_unlink",
+  "zotero_status",
+  "zotero_sync_now",
+  "zotero_search",
+  "zotero_cite",
 ];
+
+// Removed tools that must not come back (old clients may still list them).
+const REMOVED = ["overleaf_ai_detect", "overleaf_detectors", "overleaf_plagiarism_check"];
 
 let failures = 0;
 
@@ -60,6 +90,11 @@ check("server starts and completes the MCP handshake", tools.length > 0, `${tool
 for (const name of EXPECTED) {
   check(`exposes ${name}`, names.includes(name));
 }
+for (const name of REMOVED) {
+  check(`does not expose removed ${name}`, !names.includes(name));
+}
+const unlisted = names.filter((n) => !EXPECTED.includes(n));
+check("every registered tool is in EXPECTED", unlisted.length === 0, unlisted.join(", "));
 
 check(
   "every tool has a description",

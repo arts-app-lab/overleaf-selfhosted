@@ -1,4 +1,5 @@
 // Every operation on this stack, behind `bun run <task>`. See README for the list.
+import "./env-scrub.ts";
 import { $ } from "bun";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
@@ -7,6 +8,8 @@ import { emailConfigured, emailSetup, emailTest } from "./email.ts";
 import { backupTasks, withProfile } from "./backup.ts";
 import { currentVersion, jsonTask, sharelatexImage, upgrade } from "./upgrade.ts";
 import { zoteroTasks } from "./zotero.ts";
+import { doctor } from "./doctor.ts";
+import { badPort, localOrigin, maskSecret, publicOrigin } from "./urls.ts";
 
 const ROOT = join(import.meta.dir, "..");
 process.chdir(ROOT);
@@ -47,7 +50,7 @@ function die(msg: string): never {
   process.exit(1);
 }
 
-const localUrl = (env = readEnv()) => `http://127.0.0.1:${env.OVERLEAF_PORT ?? "8600"}`;
+const localUrl = (env = readEnv()) => localOrigin(env);
 const hosted = (env = readEnv()) => Boolean(env.OVERLEAF_DOMAIN);
 
 // ---------- HTTP helpers for Overleaf's own forms ----------
@@ -151,11 +154,16 @@ async function createAdmin(email?: string) {
   console.log(`Admin created: ${address} (password in .env)`);
 }
 
-function mcpConfig(args: string[] = []) {
+// The admin MCP token is printed in full only when asked for (mcp:config, mcp:token).
+// Implicit printouts (setup, status) mask it under CI. In GitHub Actions every
+// printout first registers the token with ::add-mask:: so the log redacts it.
+function mcpConfig(args: string[] = [], { reveal = true } = {}) {
   const env = readEnv();
   const json = args.includes("--json");
+  if (env.MCP_TOKEN && process.env.GITHUB_ACTIONS === "true") console.error(`::add-mask::${env.MCP_TOKEN}`); // stderr keeps --json stdout clean; the runner reads both
   if (hosted(env)) {
-    const url = `https://${env.OVERLEAF_DOMAIN}/mcp`;
+    const url = `${publicOrigin(env)}/mcp`;
+    const token = reveal || !process.env.CI ? env.MCP_TOKEN : maskSecret(env.MCP_TOKEN);
     if (json) {
       return console.log(JSON.stringify({
         mode: "hosted",
@@ -165,9 +173,9 @@ function mcpConfig(args: string[] = []) {
         claudeCode: `claude mcp add --transport http overleaf ${url}`,
         admin: {
           note: "acts as the Overleaf admin; for automation only",
-          claudeCode: `claude mcp add --transport http overleaf-admin ${url} --header "Authorization: Bearer ${env.MCP_TOKEN}"`,
-          connectorUrl: `${url}/${env.MCP_TOKEN}`,
-          header: `Authorization: Bearer ${env.MCP_TOKEN}`,
+          claudeCode: `claude mcp add --transport http overleaf-admin ${url} --header "Authorization: Bearer ${token}"`,
+          connectorUrl: `${url}/${token}`,
+          header: `Authorization: Bearer ${token}`,
         },
       }, null, 2));
     }
@@ -187,21 +195,22 @@ Each person signs in with their own Overleaf account (OAuth). Nothing secret to 
   Any other MCP client with OAuth support: streamable HTTP at ${url}
 
 Admin / automation only (acts as the Overleaf admin; rotate with bun run mcp:token):
-    claude mcp add --transport http overleaf-admin ${url} --header "Authorization: Bearer ${env.MCP_TOKEN}"
-    or the URL ${url}/${env.MCP_TOKEN} (treat it as a password)
+    claude mcp add --transport http overleaf-admin ${url} --header "Authorization: Bearer ${token}"
+    or the URL ${url}/${token} (treat it as a password)
 `);
   } else {
+    const local = localUrl(env);
     const desktop = {
-      mcpServers: { overleaf: { command: Bun.which("bun") ?? "bun", args: [join(ROOT, "mcp-client/src/index.ts")], env: { OVERLEAF_HOME_DIR: join(ROOT, ".session"), OVERLEAF_BASE_URL: localUrl(env), OVERLEAF_EMAIL: env.OVERLEAF_EMAIL ?? "", OVERLEAF_PASSWORD: "<from .env>" } } },
+      mcpServers: { overleaf: { command: Bun.which("bun") ?? "bun", args: [join(ROOT, "mcp-client/src/index.ts")], env: { OVERLEAF_HOME_DIR: join(ROOT, ".session"), OVERLEAF_BASE_URL: local, OVERLEAF_EMAIL: env.OVERLEAF_EMAIL ?? "", OVERLEAF_PASSWORD: "<from .env>" } } },
     };
     if (json) {
-      return console.log(JSON.stringify({ mode: "local", transport: "stdio", projectConfig: ".mcp.json", claudeDesktop: desktop, claudeCode: `claude mcp add overleaf --scope user -e OVERLEAF_HOME_DIR=${join(ROOT, ".session")} -- bun ${join(ROOT, "mcp-client/src/index.ts")}` }, null, 2));
+      return console.log(JSON.stringify({ mode: "local", transport: "stdio", projectConfig: ".mcp.json", claudeDesktop: desktop, claudeCode: `claude mcp add overleaf --scope user -e OVERLEAF_HOME_DIR=${join(ROOT, ".session")} -e OVERLEAF_BASE_URL=${local} -- bun ${join(ROOT, "mcp-client/src/index.ts")}` }, null, 2));
     }
     console.log(`
 MCP server (local, stdio)
 
   Claude Code in this folder: approve "overleaf" from .mcp.json. Anywhere else:
-    claude mcp add overleaf --scope user -e OVERLEAF_HOME_DIR=${join(ROOT, ".session")} -- bun ${join(ROOT, "mcp-client/src/index.ts")}
+    claude mcp add overleaf --scope user -e OVERLEAF_HOME_DIR=${join(ROOT, ".session")} -e OVERLEAF_BASE_URL=${local} -- bun ${join(ROOT, "mcp-client/src/index.ts")}
     (run it from this folder once so it reads .env, or add -e OVERLEAF_EMAIL/-e OVERLEAF_PASSWORD)
 
   Claude Desktop (claude_desktop_config.json):
@@ -216,7 +225,13 @@ async function setup(args: string[]) {
   const domain = flag(args, "domain");
   const email = flag(args, "email");
   const port = flag(args, "port");
+  const httpsPort = flag(args, "https-port");
+  const httpPort = flag(args, "http-port");
   const texlive = flag(args, "texlive");
+  for (const [n, v] of [["port", port], ["https-port", httpsPort], ["http-port", httpPort]] as const) {
+    const err = badPort(n, v);
+    if (err) die(`${err}. Example: bun run setup --domain localhost --https-port 8443`);
+  }
   if (texlive && !["lean", "full"].includes(texlive)) die(`--texlive must be lean or full, not ${texlive}. Example: bun run setup --texlive full`);
   const env = readEnv();
   const next: Record<string, string | undefined> = {
@@ -228,12 +243,17 @@ async function setup(args: string[]) {
     OVERLEAF_VERSION: currentVersion(env),
   };
   const d = domain ?? env.OVERLEAF_DOMAIN;
+  if ((httpsPort || httpPort) && !d) die("--https-port / --http-port are for hosted mode (Caddy). Add --domain <domain>, e.g. bun run setup --domain localhost --https-port 8443");
+  // Caddy's host ports; the defaults (443/80) are left out of .env.
+  if (httpsPort) next.OVERLEAF_HTTPS_PORT = httpsPort === "443" ? undefined : httpsPort;
+  if (httpPort) next.OVERLEAF_HTTP_PORT = httpPort === "80" ? undefined : httpPort;
   if (d) {
     next.OVERLEAF_DOMAIN = d;
-    next.OVERLEAF_SITE_URL = `https://${d}`;
+    next.OVERLEAF_SITE_URL = publicOrigin({ ...env, ...next });
     next.COMPOSE_PROFILES = withProfile(env.COMPOSE_PROFILES, "hosted");
   } else {
-    next.OVERLEAF_SITE_URL = env.OVERLEAF_SITE_URL ?? `http://127.0.0.1:${next.OVERLEAF_PORT}`;
+    // A new --port moves the site URL with it (doctor suggests --port on a conflict).
+    next.OVERLEAF_SITE_URL = (port ? undefined : env.OVERLEAF_SITE_URL) ?? `http://127.0.0.1:${next.OVERLEAF_PORT}`;
   }
   setEnv(next);
   // Local MCP (stdio via .mcp.json) runs from source with bun; install its deps alongside the stack start.
@@ -243,8 +263,9 @@ async function setup(args: string[]) {
   const d2 = await deps;
   if (d2.exitCode !== 0) die(`Installing MCP dependencies failed:\n${d2.stderr}`);
   if (hosted()) await $`docker compose up -d mcp caddy`;
-  console.log(`\nOverleaf: ${hosted() ? `https://${readEnv().OVERLEAF_DOMAIN}` : localUrl()}  (admin login in .env)`);
-  mcpConfig();
+  console.log(`\nOverleaf: ${hosted() ? publicOrigin(readEnv()) : localUrl()}  (admin login in .env)`);
+  mcpConfig([], { reveal: false });
+  console.log("Check the install any time with: bun run doctor");
   if (!emailConfigured()) console.log("Optional: send invite and password emails over SMTP with bun run email:setup (see README).");
 }
 
@@ -337,14 +358,15 @@ const tasks: Record<string, (args: string[]) => Promise<unknown> | unknown> = {
   logs: (a) => $`docker compose logs -f --tail=200 ${a}`,
   status: async () => {
     await $`docker compose ps`;
-    mcpConfig();
+    mcpConfig([], { reveal: false });
   },
   "user:add": userAdd,
   ...backups,
   upgrade: (a) => upgrade(a, { readEnv, setEnv, backup: jsonTask(backups.backup) }),
   reset,
   texlive,
-  "mcp:config": mcpConfig,
+  "mcp:config": (a) => mcpConfig(a),
+  doctor: (a) => doctor(a, { ROOT, readEnv }),
   "mcp:token": rotateToken,
   "email:setup": emailSetup,
   "email:test": emailTest,

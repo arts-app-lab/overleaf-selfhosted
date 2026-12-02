@@ -3,7 +3,7 @@
 // Needs a running stack set up like CI's e2e job:
 //   .env: ZOTERO_API_BASE=http://host.docker.internal:8791  ZOTERO_STREAM_URL=off
 //   bun run setup --domain localhost
-// Run: bun run extension:test --real   (OVERLEAF_TEST_BASE overrides https://<OVERLEAF_DOMAIN>)
+// Run: bun run extension:test --real   (OVERLEAF_TEST_BASE overrides https://<OVERLEAF_DOMAIN>[:<OVERLEAF_HTTPS_PORT>])
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +20,8 @@ if (!existsSync(envFile)) throw new Error("No .env: set up a hosted stack first 
 const env = Object.fromEntries(
   readFileSync(envFile, "utf8").split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
 ) as Record<string, string>;
-const base = process.env.OVERLEAF_TEST_BASE ?? `https://${env.OVERLEAF_DOMAIN ?? "localhost"}`;
+const httpsPort = env.OVERLEAF_HTTPS_PORT && env.OVERLEAF_HTTPS_PORT !== "443" ? `:${env.OVERLEAF_HTTPS_PORT}` : "";
+const base = process.env.OVERLEAF_TEST_BASE ?? `https://${env.OVERLEAF_DOMAIN ?? "localhost"}${httpsPort}`;
 if (!env.ZOTERO_API_BASE?.includes("host.docker.internal")) throw new Error("Set ZOTERO_API_BASE=http://host.docker.internal:8791 in .env and rerun bun run up");
 
 const insecure: typeof fetch = ((url: string | URL | Request, init?: RequestInit) =>
