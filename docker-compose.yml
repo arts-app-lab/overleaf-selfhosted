@@ -126,7 +126,7 @@ services:
 
   caddy:
     profiles: [hosted]
-    image: caddy:2.8.4
+    image: caddy:2.11.9
     restart: unless-stopped
     depends_on: [sharelatex, mcp]
     # Host ports: 80/443 unless `bun run setup --http-port/--https-port` set
