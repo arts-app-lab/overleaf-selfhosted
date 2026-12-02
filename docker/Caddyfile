@@ -11,6 +11,13 @@
 	https_port {$OVERLEAF_HTTPS_PORT:443}
 }
 
+# Caddy's automatic HTTP->HTTPS redirect drops a non-default https_port
+# (http://host:8080 -> https://host/), so redirect explicitly to the real port.
+# Browsers normalize https://host:443/ to https://host/.
+http://{$OVERLEAF_DOMAIN} {
+	redir https://{host}:{$OVERLEAF_HTTPS_PORT:443}{uri} permanent
+}
+
 {$OVERLEAF_DOMAIN} {
 	encode gzip
 	@mcp path /mcp /mcp/* /.well-known/oauth-* /.well-known/openid-configuration
