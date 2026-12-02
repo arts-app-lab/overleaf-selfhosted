@@ -7,6 +7,7 @@
 // connector flow (discovery, registration, PKCE, sign-in form) and see only their own projects.
 // Backups: backup:schedule (with a local rclone remote), backup:now, retention, and
 // create project -> backup -> delete -> restore.
+import "./env-scrub.ts";
 import { $ } from "bun";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

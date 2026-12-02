@@ -4,6 +4,7 @@
 // A sample's engines come from a "% !engine: xelatex lualatex" line (default pdflatex).
 // Non-interactive. Exit code 0 = every sample compiled. --json prints
 // {"image", "ok", "results": [{file, engine, ok, seconds, errors}], "missing", "next"}.
+import "./env-scrub.ts";
 import { $ } from "bun";
 import { join } from "node:path";
 

@@ -1,4 +1,5 @@
 // Every operation on this stack, behind `bun run <task>`. See README for the list.
+import "./env-scrub.ts";
 import { $ } from "bun";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
