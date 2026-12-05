@@ -39,3 +39,10 @@ RUN set -eux; \
     tlmgr path add || true; \
     rm -rf /usr/local/texlive/*/tlpkg/backups/* /tmp/* ; \
     tlmgr info --list --only-installed --data name | wc -l
+
+# Mobile layer: responsive CSS, soft-keyboard/touch shim, PWA shell.
+# Every layout rule is scoped to @media (max-width: 768px), so the desktop UI is
+# unchanged. apply.sh is idempotent, validates the patched pug with this image's
+# own pug, and fails the build instead of shipping a blank page.
+COPY mobile/ /opt/overleaf-mobile/
+RUN bash /opt/overleaf-mobile/apply.sh

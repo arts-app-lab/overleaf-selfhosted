@@ -61,6 +61,50 @@ Overleaf at http://127.0.0.1:8600. Open Claude Code in this folder and approve t
 | Tests (unit) / full hosted install check | `bun run test` / `bun run test:e2e` |
 | Browser extension: build / test / zips | `bun run extension:build` / `bun run extension:test` / `bun run extension:zip` |
 
+## Mobile
+
+Overleaf Community Edition has no mobile layout: the stylesheet ships eleven media queries, only
+one of them `max-width` (the footer), and the frontend has no touch, viewport or small-screen
+branch. On a 390px phone that means a three-pane IDE split across the whole width, modals wider
+than the screen, and nothing installable to a home screen.
+
+`docker/mobile/` adds a layer inside the image, without forking Overleaf:
+
+| File | What it does |
+|---|---|
+| `overleaf-mobile.css` | Every rule inside `@media (max-width: 768px)`: 44px tap targets, 16px inputs (no iOS zoom-on-focus), full-viewport modals, single-column project dashboard, stacked editor/PDF panes, no touch drag resizer, full-width PDF pages |
+| `overleaf-mobile.js` | `visualViewport` soft-keyboard handling, scroll-active-field-into-view, a floating **Compile** button mirroring the real one, swipe (or the **PDF** button) for a full-screen reader, service-worker registration |
+| `manifest.webmanifest`, `sw.js`, `icons/` | PWA shell — installable, and caches only the layer's own five static files (never HTML, project files or API responses) |
+| `apply.sh` | Copies the assets into `services/web/public/` and injects a nonced `link`/`script` into `app/views/layout-base.pug`. Idempotent, and it validates the patched pug with the image's own pug, so a bad patch fails the build instead of blanking every page |
+| `test.sh` | Runs in CI: injection happens once, tab-indented, before the anchor, idempotent, and every layout rule stays inside a max-width query |
+
+The injected script carries `nonce=scriptNonce` because the web service sends
+`script-src 'nonce-…' 'strict-dynamic'`; a plain `<script src>` would be blocked and the shim
+would silently never run.
+
+Rebuild to pick it up — `bun run up` reuses the image, so the build is explicit:
+
+```sh
+docker compose build sharelatex && bun run up
+```
+
+With the prebuilt image (`OVERLEAF_IMAGE_NAME`, the default) the layer is already in the published
+tags once the image workflow has run; `bun run upgrade` picks it up.
+
+Verify on a phone, or a 390x844 emulated viewport: the dashboard is one column, the editor stacks
+editor over PDF, **Compile** floats bottom-right, and swiping left opens the PDF full screen. To
+capture before/after with a real account:
+
+```sh
+npm i -D playwright && npx playwright install chromium
+BASE_URL=https://overleaf.example.com EMAIL=you@example.com PASSWORD=... \
+  node docker/mobile/screenshots.mjs shots/
+```
+
+Service workers need a secure context: with the default Caddy setup (`https://` or `localhost`) the
+PWA installs; when the site is served over plain HTTP the CSS and touch shim still work but the
+worker does not register, by design.
+
 ## Email (optional)
 
 Without a mail server everything still works: `user:add` prints the set-password link and project invites show up in the recipient's project list. To have Overleaf send activation, password-reset and project-invite emails:
