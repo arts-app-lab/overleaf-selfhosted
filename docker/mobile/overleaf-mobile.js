@@ -191,15 +191,17 @@
       if (cs.display !== 'flex' || cs.flexDirection !== 'row') continue
       if (el.offsetHeight < 300) continue
       var kids = el.children
-      if (kids.length < 2 || kids.length > 4) continue
+      if (kids.length < 2 || kids.length > 5) continue
       var panes = []
-      var ok = true
       for (var j = 0; j < kids.length; j++) {
         var k = kids[j]
-        if (k.offsetWidth < 80 || k.offsetHeight < 200) { ok = false; break }
+        // ignore anything the stylesheet already hid (the resize handle is
+        // display:none by then, and a 8px element is not a pane)
+        if (window.getComputedStyle(k).display === 'none') continue
+        if (k.offsetWidth < 8 || k.offsetHeight < 8) continue
         panes.push(k)
       }
-      if (!ok || panes.length < 2) continue
+      if (panes.length < 2) continue
       el.style.flexDirection = 'column'
       el.style.height = 'auto'
       el.style.overflowY = 'auto'
