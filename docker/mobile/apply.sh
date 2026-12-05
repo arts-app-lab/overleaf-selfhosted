@@ -23,6 +23,11 @@ fi
 
 install -m 0644 "$HERE/overleaf-mobile.css" "$WEB/public/overleaf-mobile.css"
 install -m 0644 "$HERE/overleaf-mobile.js"  "$WEB/public/overleaf-mobile.js"
+
+# Static assets are served with a long max-age, so the URL carries the
+# content hash: a phone can never keep running an old version of the layer.
+CSS_V="$(sha256sum "$HERE/overleaf-mobile.css" | cut -c1-12)"
+JS_V="$(sha256sum "$HERE/overleaf-mobile.js" | cut -c1-12)"
 install -m 0644 "$HERE/manifest.webmanifest" "$WEB/public/manifest.webmanifest"
 install -m 0644 "$HERE/sw.js"               "$WEB/public/olm-sw.js"
 install -m 0644 "$HERE/icons/icon-192.png"  "$WEB/public/olm-icon-192.png"
@@ -47,8 +52,8 @@ printf '%s\n' \
   "		meta(name='mobile-web-app-capable' content='yes')" \
   "		link(rel='manifest' href='/manifest.webmanifest')" \
   "		link(rel='apple-touch-icon' href='/olm-apple-touch-icon.png')" \
-  "		link(rel='stylesheet' href='$MARKER')" \
-  "		script(src='/overleaf-mobile.js' nonce=scriptNonce defer)" \
+  "		link(rel='stylesheet' href='$MARKER?v=' + '$CSS_V')" \
+  "		script(src='/overleaf-mobile.js?v=$JS_V' nonce=scriptNonce defer)" \
   > "$block"
 
 # Insert immediately before `block _headLinks`, i.e. after the main

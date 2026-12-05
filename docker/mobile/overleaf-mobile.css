@@ -87,29 +87,57 @@
     margin-bottom: 0.75rem;
   }
 
-  /* Editor: stack the panes instead of splitting 390px three ways */
-  .ide-react-body,
-  .ide-redesign-body {
+  /* Editor: react-resizable-panels puts each pane's size in an inline
+     `flex` style on [data-panel], so only an !important rule can beat it.
+     Structure (main-layout.tsx): .ide-redesign-main > .ide-redesign-body >
+     [data-panel-group] > [data-panel] > .ide-redesign-editor-container /
+     .ide-redesign-pdf-container. */
+  .ide-redesign-main,
+  .ide-react-main {
+    height: auto !important;
+    min-height: 100vh !important;
+    overflow-y: auto !important;
+  }
+
+  .ide-redesign-body,
+  .ide-react-body {
     flex-direction: column !important;
-    height: 100% !important;
+    height: auto !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
   }
 
-  .ide-react-panel,
-  .ide-react-editor-panel,
-  .ide-react-file-tree-panel,
-  .ide-redesign-editor-container,
-  .ide-redesign-pdf-container {
+  [data-panel-group],
+  [class*='panel-group'] {
+    flex-direction: column !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  [data-panel] {
+    flex: 0 0 auto !important;
     width: 100% !important;
     max-width: 100% !important;
-    flex: 1 1 auto !important;
-    min-height: 55vh !important;
+    min-width: 0 !important;
+    min-height: 62vh !important;
+    height: auto !important;
   }
 
   /* A drag handle is unusable on touch and steals width */
+  [data-panel-resize-handle-id],
+  [class*='resize-handle'],
   .horizontal-resize-handle {
     display: none !important;
+  }
+
+  .ide-redesign-editor-container,
+  .ide-redesign-pdf-container,
+  .ide-react-editor-panel,
+  .ide-react-file-tree-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    min-height: 55vh !important;
   }
 
   /* The left rail becomes a horizontal strip of icons */

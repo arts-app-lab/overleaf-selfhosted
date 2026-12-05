@@ -169,18 +169,45 @@
     }
   }, { passive: true })
 
+  // ---- 5. enforce stacked panes ---------------------------------------
+  // react-resizable-panels writes each pane's size into an inline style, so
+  // the stylesheet alone loses on specificity in some builds. Setting the same
+  // properties on the elements themselves always wins.
+  function stackPanes() {
+    if (!window.matchMedia('(max-width: 768px)').matches) return
+    var groups = document.querySelectorAll('[data-panel-group]')
+    for (var i = 0; i < groups.length; i++) {
+      groups[i].style.flexDirection = 'column'
+    }
+    var panels = document.querySelectorAll('[data-panel]')
+    for (var j = 0; j < panels.length; j++) {
+      panels[j].style.flex = '0 0 auto'
+      panels[j].style.width = '100%'
+      panels[j].style.maxWidth = '100%'
+      panels[j].style.minHeight = '60vh'
+    }
+    var handles = document.querySelectorAll(
+      '[data-panel-resize-handle-id], [class*="resize-handle"]'
+    )
+    for (var k = 0; k < handles.length; k++) {
+      handles[k].style.display = 'none'
+    }
+  }
+
   // ---- wiring ----------------------------------------------------------
   var pending = null
   function scheduleSync() {
     if (pending) return
     pending = setTimeout(function () {
       pending = null
+      stackPanes()
       syncCompileFab()
       syncPdfFab()
     }, 400)
   }
 
   function start() {
+    stackPanes()
     scheduleSync()
     if (!document.body) return
     new MutationObserver(scheduleSync).observe(document.body, {
