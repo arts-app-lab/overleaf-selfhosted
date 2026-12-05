@@ -77,6 +77,15 @@ for (const fixture of FIXTURES) {
     check(fabShown === (name !== 'desktop'), `${label}: floating Compile ${name === 'desktop' ? 'absent' : 'present'}`)
 
     if (name !== 'desktop') {
+      const compile = await page.locator('.olm-fab-compile').boundingBox()
+      const pdfFab = await page.locator('.olm-fab-pdf').boundingBox()
+      if (compile && pdfFab) {
+        const overlap = !(pdfFab.y + pdfFab.height <= compile.y + 1)
+        check(!overlap, `${label}: PDF and Compile buttons do not overlap`)
+      }
+    }
+
+    if (name !== 'desktop' && (await page.locator('#m-input').count())) {
       const small = await page.evaluate(() => {
         const nodes = document.querySelectorAll('#m-input, #m-textarea, .toolbar button')
         return Array.from(nodes).map((n) => parseFloat(getComputedStyle(n).fontSize))

@@ -145,6 +145,13 @@
     flex-direction: column !important;
   }
 
+  /* the file tree is a sidebar on desktop; stacked, it must not eat the screen */
+  .ide-react-file-tree-panel,
+  .file-tree-panel {
+    min-height: 30vh !important;
+    max-height: 35vh !important;
+  }
+
   .ide-redesign-editor-container,
   .ide-redesign-pdf-container,
   .ide-react-editor-panel,
@@ -240,8 +247,10 @@ html.olm-pdf-fullscreen body {
 }
 
 .olm-fab-pdf {
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  right: 88px;
+  /* stacked above Compile: side by side they overlap, because the labels set
+     the widths and the widths differ per language */
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  right: 16px;
   background: #2c3e50;
 }
 
