@@ -173,9 +173,49 @@
   // react-resizable-panels writes each pane's size into an inline style, so
   // the stylesheet alone loses on specificity in some builds. Setting the same
   // properties on the elements themselves always wins.
+  var PHONE_QUERIES = '(max-width: 1024px), (pointer: coarse) and (max-width: 1200px)'
+
+  function phoneLike() {
+    return window.matchMedia(PHONE_QUERIES).matches
+  }
+
+  // Geometry, not class names: find horizontal flex rows whose children are
+  // real panes, and stack them. Works for [data-panel] (react-resizable-panels)
+  // and for .ide-react-panel (the default IDE), and survives an upgrade that
+  // renames either.
+  function stackByGeometry() {
+    var nodes = document.querySelectorAll('div')
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i]
+      var cs = window.getComputedStyle(el)
+      if (cs.display !== 'flex' || cs.flexDirection !== 'row') continue
+      if (el.offsetHeight < 300) continue
+      var kids = el.children
+      if (kids.length < 2 || kids.length > 4) continue
+      var panes = []
+      var ok = true
+      for (var j = 0; j < kids.length; j++) {
+        var k = kids[j]
+        if (k.offsetWidth < 80 || k.offsetHeight < 200) { ok = false; break }
+        panes.push(k)
+      }
+      if (!ok || panes.length < 2) continue
+      el.style.flexDirection = 'column'
+      el.style.height = 'auto'
+      el.style.overflowY = 'auto'
+      for (var m = 0; m < panes.length; m++) {
+        panes[m].style.flex = '0 0 auto'
+        panes[m].style.width = '100%'
+        panes[m].style.maxWidth = '100%'
+        panes[m].style.minHeight = '55vh'
+      }
+    }
+  }
+
   function stackPanes() {
-    if (!window.matchMedia('(max-width: 768px)').matches) return
-    var groups = document.querySelectorAll('[data-panel-group]')
+    if (!phoneLike()) return
+    stackByGeometry()
+    var groups = document.querySelectorAll('[data-panel-group], .ide-react-panel, .ide-panel-group')
     for (var i = 0; i < groups.length; i++) {
       groups[i].style.flexDirection = 'column'
     }
@@ -187,7 +227,7 @@
       panels[j].style.minHeight = '60vh'
     }
     var handles = document.querySelectorAll(
-      '[data-panel-resize-handle-id], [class*="resize-handle"]'
+      '[data-panel-resize-handle-id], [class*="resize-handle"], .horizontal-resize-handle'
     )
     for (var k = 0; k < handles.length; k++) {
       handles[k].style.display = 'none'
@@ -209,6 +249,10 @@
   function start() {
     stackPanes()
     scheduleSync()
+    // React mounts the editor after the first paint; run again as it settles
+    setTimeout(stackPanes, 1200)
+    setTimeout(stackPanes, 3000)
+    window.addEventListener('resize', function () { setTimeout(stackPanes, 200) })
     if (!document.body) return
     new MutationObserver(scheduleSync).observe(document.body, {
       childList: true,

@@ -10,7 +10,7 @@
  * .pdfjs-viewer, .project-list-*-react, ...), not from memory.
  */
 
-@media (max-width: 768px) {
+@media (max-width: 1024px), (pointer: coarse) and (max-width: 1200px) {
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -130,6 +130,21 @@
     display: none !important;
   }
 
+  /* the default IDE in 6.1.x is ide-react: panes are .ide-react-panel with
+     inline sizes, exactly like the redesign's [data-panel] */
+  .ide-react-panel {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 55vh !important;
+    height: auto !important;
+  }
+
+  .ide-react-body > *,
+  .ide-react-main > * {
+    flex-direction: column !important;
+  }
+
   .ide-redesign-editor-container,
   .ide-redesign-pdf-container,
   .ide-react-editor-panel,
@@ -230,7 +245,7 @@ html.olm-pdf-fullscreen body {
   background: #2c3e50;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px), (pointer: coarse) and (max-width: 1200px) {
   .olm-fab {
     display: inline-flex;
   }
