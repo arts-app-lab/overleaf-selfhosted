@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="../../overleaf-mobile.css">
+<style>
+.ide-redesign-main { display: flex; flex: 1; flex-direction: column; overflow-y: hidden; height: 100vh }
+.ide-redesign-body { background: #dfe3e8; flex-grow: 1; overflow-y: hidden; display: flex }
+[data-panel-group] { display: flex; flex-direction: row; flex: 1; min-height: 0 }
+[data-panel] { min-width: 0 }
+.ide-redesign-editor-container { background: #fff; height: 100% }
+.ide-redesign-pdf-container { background: #525659; color: #fff; height: 100% }
+.toolbar { height: 44px; display: flex; align-items: center; gap: 4px; background: #fff }
+.toolbar button { font-size: 12px; padding: 2px 6px }
+</style>
+</head>
+<body>
+<div class="ide-redesign-main">
+  <div class="toolbar"><button>Menu</button><button>Compile</button><button>PDF</button></div>
+  <div class="ide-redesign-body">
+    <div data-panel-group id="g1">
+      <div data-panel id="p0" style="flex:1 1 0%;min-width:0">
+        <div data-panel-group id="g2" style="height:100%">
+          <div data-panel id="editor-pane" style="flex:1 1 0%;min-width:0">
+            <div class="ide-redesign-editor-container">\documentclass{article}</div>
+          </div>
+          <div data-panel-resize-handle-id="h1" class="horizontal-resize-handle" style="flex:0 0 8px;background:#999"></div>
+          <div data-panel id="pdf-pane" class="ide-redesign-pdf-container" style="flex:1 1 0%;min-width:0">PDF</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal" style="display:none">
+  <div class="modal-dialog" style="width:600px;margin:30px auto;background:#fff"><input id="m-input" type="text"><textarea id="m-textarea"></textarea></div>
+</div>
+<script src="../../overleaf-mobile.js"></script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+/*
+ * Overleaf mobile layer.
+ *
+ * Injected into the Community Edition image by custom/mobile/apply.sh.
+ * Every layout rule lives inside the media query below, so a desktop
+ * browser evaluates none of them and keeps stock Overleaf behaviour.
+ *
+ * Selectors are taken from the 6.1.2 main stylesheet bundle that the
+ * instance actually serves (.ide-react-*, .ide-redesign-*, .file-tree,
+ * .pdfjs-viewer, .project-list-*-react, ...), not from memory.
+ */
+
+@media (max-width: 1024px), (pointer: coarse) and (max-width: 1200px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  /* 44px minimum tap targets (WCAG 2.5.5 / Apple HIG) */
+  .ide-redesign-toolbar button,
+  .toolbar button,
+  .pdf-toolbar-btn,
+  .ide-rail-tab-link,
+  .btn,
+  button.btn {
+    min-height: 44px;
+    min-width: 44px;
+    touch-action: manipulation;
+  }
+
+  .file-tree-list li,
+  .file-tree li > a,
+  .file-tree li > button {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  /* 16px for inputs stops iOS Safari zooming the page on focus */
+  input,
+  textarea,
+  select,
+  .form-control {
+    font-size: 16px !important;
+  }
+
+  /* Modals are 560/600/800px wide upstream: give them the viewport */
+  .modal {
+    padding: 0 !important;
+  }
+
+  .modal-dialog {
+    width: auto !important;
+    max-width: 100vw !important;
+    margin: 0.5rem !important;
+    transform: none !important;
+  }
+
+  .modal-body {
+    max-height: 72vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Project dashboard: one column, full-width sidebar */
+  .project-list-react,
+  .project-list-main-react {
+    flex-direction: column !important;
+    overflow-x: hidden;
+  }
+
+  .project-list-sidebar-react {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 0 0 auto !important;
+  }
+
+  .card-group {
+    display: block !important;
+  }
+
+  .card-group .card {
+    margin-bottom: 0.75rem;
+  }
+
+  /* Editor: react-resizable-panels puts each pane's size in an inline
+     `flex` style on [data-panel], so only an !important rule can beat it.
+     Structure (main-layout.tsx): .ide-redesign-main > .ide-redesign-body >
+     [data-panel-group] > [data-panel] > .ide-redesign-editor-container /
+     .ide-redesign-pdf-container. */
+  .ide-redesign-main,
+  .ide-react-main {
+    height: auto !important;
+    min-height: 100vh !important;
+    overflow-y: auto !important;
+  }
+
+  .ide-redesign-body,
+  .ide-react-body {
+    flex-direction: column !important;
+    height: auto !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  [data-panel-group],
+  [class*='panel-group'] {
+    flex-direction: column !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  [data-panel] {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 62vh !important;
+    height: auto !important;
+  }
+
+  /* A drag handle is unusable on touch and steals width */
+  [data-panel-resize-handle-id],
+  [class*='resize-handle'],
+  .horizontal-resize-handle {
+    display: none !important;
+  }
+
+  /* the default IDE in 6.1.x is ide-react: panes are .ide-react-panel with
+     inline sizes, exactly like the redesign's [data-panel] */
+  .ide-react-panel {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 55vh !important;
+    height: auto !important;
+  }
+
+  .ide-react-body > *,
+  .ide-react-main > * {
+    flex-direction: column !important;
+  }
+
+  /* the file tree is a sidebar on desktop; stacked, it must not eat the screen */
+  .ide-react-file-tree-panel,
+  .file-tree-panel {
+    min-height: 30vh !important;
+    max-height: 35vh !important;
+  }
+
+  .ide-redesign-editor-container,
+  .ide-redesign-pdf-container,
+  .ide-react-editor-panel,
+  .ide-react-file-tree-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    min-height: 55vh !important;
+  }
+
+  /* The left rail becomes a horizontal strip of icons */
+  .ide-rail,
+  .ide-rail-tabs-nav {
+    flex-direction: row !important;
+  }
+
+  .ide-rail-tab-link span {
+    display: none;
+  }
+
+  /* PDF: fit the page width */
+  .pdf-viewer,
+  .pdfjs-viewer,
+  .pdfjs-viewer-inner {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .pdfjs-viewer canvas {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  /* Desktop-only affordances that only get in the way on a phone */
+  .editor-tour-tooltip,
+  .editor-survey-question,
+  .ide-redesign-labs-user-beta-promo {
+    display: none !important;
+  }
+}
+
+/* ---- Runtime states toggled by overleaf-mobile.js ---------------------- */
+
+/* Full-screen PDF reader (swipe or the injected PDF button) */
+html.olm-pdf-fullscreen .ide-redesign-pdf-container,
+html.olm-pdf-fullscreen .pdf-viewer,
+html.olm-pdf-fullscreen .pdfjs-viewer {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 3000 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  background: #525659;
+}
+
+html.olm-pdf-fullscreen .pdf-viewer,
+html.olm-pdf-fullscreen .pdfjs-viewer {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.olm-pdf-fullscreen body {
+  overflow: hidden !important;
+}
+
+/* Floating Compile / PDF buttons, only added on small screens */
+.olm-fab {
+  position: fixed;
+  right: 16px;
+  z-index: 2900;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 24px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  background: #138a07;
+  touch-action: manipulation;
+}
+
+.olm-fab-compile {
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.olm-fab-pdf {
+  /* stacked above Compile: side by side they overlap, because the labels set
+     the widths and the widths differ per language */
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  right: 16px;
+  background: #2c3e50;
+}
+
+@media (max-width: 1024px), (pointer: coarse) and (max-width: 1200px) {
+  .olm-fab {
+    display: inline-flex;
+  }
+
+  /* The on-screen keyboard must not hide the document behind a button */
+  html.olm-keyboard .olm-fab {
+    display: none !important;
+  }
+}

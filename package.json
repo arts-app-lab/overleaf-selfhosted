@@ -33,7 +33,8 @@
     "test:texlive": "bun scripts/texlive-samples.ts",
     "extension:build": "bun extension/scripts/build.ts",
     "extension:test": "bun extension/scripts/test.ts",
-    "extension:zip": "bun extension/scripts/zip.ts"
+    "extension:zip": "bun extension/scripts/zip.ts",
+    "test:mobile-ui": "bun docker/mobile/tests/ui.test.mjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

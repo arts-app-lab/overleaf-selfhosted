@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="../../overleaf-mobile.css">
+<style>
+/* Host rules copied from the 6.1.2 bundle that the layer has to beat. */
+.ide-react-main { display: flex; flex: 1; flex-direction: column; overflow-y: hidden; height: 100vh }
+.ide-react-body { background: #dfe3e8; flex-grow: 1; overflow-y: hidden }
+.ide-react-row { display: flex; flex-direction: row; height: 100% }
+.ide-react-file-tree-panel { display: flex; flex-direction: column }
+.ide-react-editor-panel { display: flex; flex-direction: column }
+.ide-react-panel { container-type: size; position: relative }
+.toolbar { height: 44px; display: flex; align-items: center; gap: 4px; background: #fff }
+.toolbar button { font-size: 12px; padding: 2px 6px }
+.modal-dialog { width: 600px; margin: 30px auto; background: #fff }
+.modal-dialog input, .modal-dialog textarea { font-size: 13px }
+</style>
+</head>
+<body>
+<div class="ide-react-main">
+  <div class="toolbar">
+    <button>Menu</button><button>Compile</button><button>PDF</button>
+  </div>
+  <div class="ide-react-body">
+    <div class="ide-react-row">
+      <div class="ide-react-panel ide-react-file-tree-panel" id="file-tree" style="flex:0 0 200px;width:200px;height:100%">main.tex</div>
+      <div class="ide-react-panel ide-react-editor-panel" id="editor-pane" style="flex:1 1 0;width:50%;height:100%">
+        <div class="cm-editor" style="height:100%">\documentclass{article}</div>
+      </div>
+      <div class="ide-react-panel" id="pdf-pane" style="flex:1 1 0;width:50%;height:100%">
+        <div class="pdfjs-viewer" style="height:100%">PDF</div>
+      </div>
+      <div class="horizontal-resize-handle" style="flex:0 0 8px;background:#999"></div>
+    </div>
+  </div>
+</div>
+<div class="modal" style="display:none">
+  <div class="modal-dialog"><input id="m-input" type="text"><textarea id="m-textarea"></textarea></div>
+</div>
+<script src="../../overleaf-mobile.js"></script>
+</body>
+</html>
