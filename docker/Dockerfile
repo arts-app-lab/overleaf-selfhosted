@@ -13,7 +13,7 @@
 #   TEXLIVE_SCHEME    e.g. scheme-full; when set it is installed instead of all of the above
 # OVERLEAF_VERSION: the repo's single source of truth for the Overleaf release
 # (setup copies it to .env, image.yml tags with it, `bun run upgrade` moves installs).
-ARG OVERLEAF_VERSION=6.3.0
+ARG OVERLEAF_VERSION=6.3.4
 ARG OVERLEAF_IMAGE=sharelatex/sharelatex:${OVERLEAF_VERSION}
 FROM ${OVERLEAF_IMAGE}
 
