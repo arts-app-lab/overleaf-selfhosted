@@ -10,6 +10,7 @@ export const registerEditingTools: ToolModule = (server, ctx) => {
     "overleaf_write_file",
     {
       title: "Write a text file",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
         "Create or overwrite a text file in the project. Missing parent folders are created.",
       inputSchema: {
@@ -45,6 +46,7 @@ export const registerEditingTools: ToolModule = (server, ctx) => {
     "overleaf_edit_file",
     {
       title: "Edit a text file",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       description: "Replace an exact string inside a project file.",
       inputSchema: {
         filePath: z.string(),
@@ -87,6 +89,7 @@ ${warning}` : summary);
     "overleaf_upload_file",
     {
       title: "Upload a local file",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
         "Upload any local file into the project by path, text or binary. Use this instead of overleaf_write_file whenever the content already exists on disk, including large .tex, .bib and .csv files, because nothing has to be retyped as a string.",
       inputSchema: {
@@ -109,6 +112,7 @@ ${warning}` : summary);
     "overleaf_create_folder",
     {
       title: "Create a folder",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Create a folder, including any missing parents.",
       inputSchema: { folderPath: z.string(), projectId: z.string().optional() },
     },
@@ -124,6 +128,7 @@ ${warning}` : summary);
     "overleaf_rename",
     {
       title: "Rename an entry",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description: "Rename a file or folder in place.",
       inputSchema: {
         filePath: z.string(),
@@ -144,6 +149,7 @@ ${warning}` : summary);
     "overleaf_move",
     {
       title: "Move an entry",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Move a file or folder into another folder.",
       inputSchema: {
         filePath: z.string(),
@@ -164,6 +170,7 @@ ${warning}` : summary);
     "overleaf_delete",
     {
       title: "Delete an entry",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description: "Delete a file or folder from the project. Requires confirm to be true.",
       inputSchema: {
         filePath: z.string(),

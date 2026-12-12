@@ -43,7 +43,7 @@ async function buildProject(): Promise<void> {
   if (!runCommand("npx", ["tsc"])) finish("FAILED", "the build failed, report the compiler output", 1);
   log("ok", `built ${ENTRY}`);
 
-  if (!runQuiet("node", [JSON.stringify(path.join(ROOT, "scripts", "verify-startup.mjs"))])) {
+  if (!runQuiet("node", [path.join(ROOT, "scripts", "verify-startup.mjs")])) {
     finish("FAILED", "the server does not start cleanly, run scripts/verify-startup.mjs", 1);
   }
   log("ok", "server starts and exposes its tools");

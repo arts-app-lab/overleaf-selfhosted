@@ -43,6 +43,7 @@ export const registerFileTools: ToolModule = (server, ctx) => {
     "overleaf_list_files",
     {
       title: "List project files",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "List every file and folder in the project.",
       inputSchema: { projectId: z.string().optional(), refresh: z.boolean().optional() },
     },
@@ -60,6 +61,7 @@ export const registerFileTools: ToolModule = (server, ctx) => {
     "overleaf_read_file",
     {
       title: "Read a text file",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "Read a LaTeX or other text file. Use startLine and endLine to page through it. A file too large to return whole comes back as a structure outline of its sections, labels and captions instead; pass outline to ask for that outline at any size.",
       inputSchema: {
@@ -93,6 +95,7 @@ export const registerFileTools: ToolModule = (server, ctx) => {
     "overleaf_read_image",
     {
       title: "View an image",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Fetch an image from the project so it can be viewed directly.",
       inputSchema: { filePath: z.string(), projectId: z.string().optional() },
     },
@@ -110,6 +113,7 @@ export const registerFileTools: ToolModule = (server, ctx) => {
     "overleaf_download_file",
     {
       title: "Download a file",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
         "Save any project file to a local path, including PDFs, images and compilation artifacts that are not part of the file tree such as output.log, output.blg and output.chktex.",
       inputSchema: {
@@ -139,6 +143,7 @@ export const registerFileTools: ToolModule = (server, ctx) => {
     "overleaf_grep",
     {
       title: "Search the project",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Regex search across every text file in the project.",
       inputSchema: {
         pattern: z.string(),

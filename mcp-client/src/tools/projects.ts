@@ -21,6 +21,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_list_projects",
     {
       title: "List Overleaf projects",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "List projects on the signed-in Overleaf account.",
       inputSchema: { includeArchived: z.boolean().optional() },
     },
@@ -48,6 +49,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_create_project",
     {
       title: "Create a project",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
         "Create a new blank Overleaf project and make it the active project. Returns the project id.",
       inputSchema: { name: z.string().min(1) },
@@ -68,6 +70,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_rename_project",
     {
       title: "Rename a project",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Rename the selected project, or the one given by projectId.",
       inputSchema: { name: z.string().min(1), projectId: z.string().optional() },
     },
@@ -85,6 +88,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_delete_project",
     {
       title: "Trash or delete a project",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
         "Move a project to the trash, or delete it permanently with permanent: true. " +
         "Requires confirm: true. A trashed project can be restored from the Overleaf dashboard; a deleted one cannot.",
@@ -114,6 +118,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_download_project",
     {
       title: "Download the project as a zip",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description: "Save the whole project (sources, figures, bibliography) as a zip file on local disk.",
       inputSchema: { destPath: z.string(), projectId: z.string().optional() },
     },
@@ -130,6 +135,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_invite_collaborator",
     {
       title: "Invite a collaborator",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       description:
         "Invite someone to the selected project by email as readOnly, readAndWrite or review. " +
         "On a self-hosted instance without outgoing email, a registered user still sees the invite on their project dashboard.",
@@ -156,6 +162,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_select_project",
     {
       title: "Select active project",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "Choose the project every other tool works on. Accepts a project id or part of a project name.",
       inputSchema: { query: z.string() },
@@ -193,6 +200,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_current_project",
     {
       title: "Show active project",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Report which Overleaf project is currently selected.",
       inputSchema: {},
     },
@@ -209,6 +217,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_status",
     {
       title: "Connection status",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "Report whether the Overleaf session is alive, when it expires, and which project is selected.",
       inputSchema: {},
@@ -252,6 +261,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_set_session",
     {
       title: "Set or refresh the session",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
         `Replace the stored Overleaf session with a fresh browser cookie, without restarting the server or editing any file. ` +
         `Accepts the bare ${SESSION_COOKIE_NAMES[0]} value, a "name=value" pair, or a whole Cookie header. ` +
@@ -281,6 +291,7 @@ export const registerProjectTools: ToolModule = (server, ctx) => {
     "overleaf_project_url",
     {
       title: "Project URL",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Return the browser URL for the selected project, optionally for one file.",
       inputSchema: { projectId: z.string().optional() },
     },

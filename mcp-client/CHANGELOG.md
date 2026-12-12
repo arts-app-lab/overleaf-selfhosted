@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+* All 38 tools declare the four MCP annotation hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) so hosts can tell read-only tools from destructive ones and ask before the latter. `zotero_unlink`, deletes, writes, restores and local downloads that overwrite a file are marked destructive; the Zotero tools that reach zotero.org and `overleaf_invite_collaborator` are marked open-world
+* `src/cli/annotations-check.ts`, part of `bun run test`: fails when a tool is missing a hint or a destructive tool loses its flag
+
+### Changed
+
+* The setup CLIs (`src/cli/shared.ts`) start `npm`, `npx`, `node` and `claude` without a shell. On Windows the `.cmd` shims go through `cmd.exe /d /c` explicitly; the arguments are fixed literals either way
+
 ## Fork: self-hosted Overleaf (0.3.0, 2026-10-07)
 
 This copy lives in [arts-app-lab/overleaf-selfhosted](https://github.com/arts-app-lab/overleaf-selfhosted) under `mcp-client/` and targets a self-hosted Community Edition instance. Everything below applies on top of upstream's unreleased changes.

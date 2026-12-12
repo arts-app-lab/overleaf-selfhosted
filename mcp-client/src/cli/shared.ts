@@ -11,12 +11,23 @@ export const ROOT = path.resolve(fileURLToPath(import.meta.url), "../../..");
 export const ENTRY = path.join(ROOT, "dist", "index.js");
 export const REGISTER_COMMAND = `claude mcp add overleaf -s user -- node "${ENTRY}"`;
 
+/**
+ * Runs a fixed command without a shell, so no argument is ever parsed as shell syntax.
+ * On Windows, npm, npx and claude are .cmd shims that only cmd.exe can start, so they go
+ * through it explicitly; every command here is a literal from this file, never user input.
+ */
+function run(command: string, args: string[], stdio: "inherit" | "ignore"): boolean {
+  const [file, argv] =
+    process.platform === "win32" ? ["cmd.exe", ["/d", "/c", command, ...args]] : [command, args];
+  return spawnSync(file, argv, { cwd: ROOT, stdio }).status === 0;
+}
+
 export function runCommand(command: string, args: string[]): boolean {
-  return spawnSync(command, args, { cwd: ROOT, stdio: "inherit", shell: true }).status === 0;
+  return run(command, args, "inherit");
 }
 
 export function runQuiet(command: string, args: string[]): boolean {
-  return spawnSync(command, args, { cwd: ROOT, stdio: "ignore", shell: true }).status === 0;
+  return run(command, args, "ignore");
 }
 
 export async function exists(target: string): Promise<boolean> {
@@ -60,5 +71,5 @@ export function claudeAlreadyRegistered(): boolean {
 }
 
 export function registerWithClaude(): boolean {
-  return runCommand("claude", ["mcp", "add", "overleaf", "-s", "user", "--", "node", `"${ENTRY}"`]);
+  return runCommand("claude", ["mcp", "add", "overleaf", "-s", "user", "--", "node", ENTRY]);
 }

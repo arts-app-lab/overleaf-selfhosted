@@ -27,6 +27,7 @@ export const registerZoteroTools: ToolModule = (server, ctx) => {
     "zotero_link",
     {
       title: "Link a Zotero library to a project",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       description:
         `Keep a .bib file (default zotero.bib) in an Overleaf project continuously in sync with the user's Zotero library or one collection, so \\cite{ autocompletes every item. ` +
         `Needs a Zotero API key: the user creates one at ${KEY_URL} with "Allow library access" (read-only is enough; for a group library also allow read access to that group). ` +
@@ -57,6 +58,7 @@ export const registerZoteroTools: ToolModule = (server, ctx) => {
     "zotero_unlink",
     {
       title: "Unlink Zotero from a project",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description: "Stop syncing Zotero into a project and forget its stored API key. The .bib file stays in the project; delete it with overleaf_delete if wanted.",
       inputSchema: { projectId: project },
     },
@@ -71,6 +73,7 @@ export const registerZoteroTools: ToolModule = (server, ctx) => {
     "zotero_status",
     {
       title: "Zotero sync status",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "List Zotero links: project, target file, library/collection, item count, last sync time and the last error with what to do about it.",
       inputSchema: { projectId: z.string().optional().describe("Only this project (id or name). Default: all links.") },
     },
@@ -86,6 +89,7 @@ export const registerZoteroTools: ToolModule = (server, ctx) => {
     "zotero_sync_now",
     {
       title: "Sync Zotero now",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       description: "Pull Zotero changes now instead of waiting for the stream/poll. Cheap when nothing changed (one 304). force rebuilds from scratch and rewrites the file even if unchanged (use if the .bib was deleted or edited by hand).",
       inputSchema: { projectId: z.string().optional().describe("Project id or name. Default: every link."), force: z.boolean().optional() },
     },
@@ -106,6 +110,7 @@ export const registerZoteroTools: ToolModule = (server, ctx) => {
     "zotero_search",
     {
       title: "Search the synced Zotero items",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       description:
         "Find items in a linked project's Zotero library by words from the title, author names, year or citation key. Returns citation keys usable in \\cite{} and whether each is already in the project's bib. " +
         "everywhere=true also searches the full Zotero library online (useful when the link covers one collection); cite such an item with zotero_cite.",
@@ -138,6 +143,7 @@ export const registerZoteroTools: ToolModule = (server, ctx) => {
     "zotero_cite",
     {
       title: "Cite a Zotero item",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       description:
         "Make sure a Zotero item is in the project's synced bib and return the \\cite{key} to insert. Accepts a citation key or an 8-character Zotero item key (from zotero_search). Items outside a collection-scoped link are added and kept on later syncs. Does not edit the .tex file: insert the returned text with overleaf_edit_file.",
       inputSchema: { key: z.string().describe("Citation key (e.g. vaswani2017attention) or Zotero item key (e.g. ABCD2345)"), projectId: project },

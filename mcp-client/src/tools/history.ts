@@ -24,6 +24,7 @@ export const registerHistoryTools: ToolModule = (server, ctx) => {
     "overleaf_history",
     {
       title: "Recent history",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "List recent versions of the project: version range, who edited, when, and which files changed.",
       inputSchema: {
@@ -60,6 +61,7 @@ export const registerHistoryTools: ToolModule = (server, ctx) => {
     "overleaf_file_at_version",
     {
       title: "Read a past version",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Read the contents a file had at a given history version.",
       inputSchema: {
         filePath: z.string(),
@@ -84,6 +86,7 @@ export const registerHistoryTools: ToolModule = (server, ctx) => {
     "overleaf_diff",
     {
       title: "Diff two versions",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Show what changed in a file between two history versions.",
       inputSchema: {
         filePath: z.string(),
@@ -118,6 +121,7 @@ export const registerHistoryTools: ToolModule = (server, ctx) => {
     "overleaf_restore_file",
     {
       title: "Restore a past version",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
         "Overwrite a file with the contents it had at an earlier version. Requires confirm to be true.",
       inputSchema: {

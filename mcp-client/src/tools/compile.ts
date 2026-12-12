@@ -27,6 +27,7 @@ export const registerCompileTools: ToolModule = (server, ctx) => {
     "overleaf_compile",
     {
       title: "Compile the project",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "Run a server-side LaTeX compile and report status, page count and output files. Results are cached briefly; pass refresh to force a new compile.",
       inputSchema: {
@@ -64,6 +65,7 @@ export const registerCompileTools: ToolModule = (server, ctx) => {
     "overleaf_compile_log",
     {
       title: "Compile and read the log",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "Compile the project and return parsed LaTeX errors and warnings with real file:line locations, grouped by kind and file. Page through them with limit and offset, and narrow them with severity, kind or file.",
       inputSchema: {
@@ -111,6 +113,7 @@ export const registerCompileTools: ToolModule = (server, ctx) => {
     "overleaf_check",
     {
       title: "Check references and citations",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "Report dangling \\ref, undefined \\cite, duplicate \\label and uncited bibliography entries across the project, with the file and line of every occurrence.",
       inputSchema: {
@@ -152,6 +155,7 @@ export const registerCompileTools: ToolModule = (server, ctx) => {
     "overleaf_download_pdf",
     {
       title: "Download the compiled PDF",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description: "Compile the project and save the resulting PDF locally.",
       inputSchema: {
         destPath: z.string(),
@@ -179,6 +183,7 @@ export const registerCompileTools: ToolModule = (server, ctx) => {
     "overleaf_word_count",
     {
       title: "Word count",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: "Return the compiled word count for the project.",
       inputSchema: { projectId: z.string().optional() },
     },
