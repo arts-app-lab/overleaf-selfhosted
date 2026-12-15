@@ -48,12 +48,12 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "adm-zip": "^0.6.0",
-    "ws": "^8.21.3",
+    "ws": "^8.23.2",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/adm-zip": "^0.6.0",
-    "@types/node": "^26.2.0",
+    "@types/node": "^26.6.12",
     "@types/ws": "^8.18.1",
     "typescript": "^7.0.2"
   }
